@@ -33,7 +33,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@opencode/plugin": "2.3.2",
+    "@opencode/plugin": "2.5.1",
     "open": "11.0.4",
     "string-width": "7.2.0"
   },
