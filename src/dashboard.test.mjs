@@ -100,6 +100,14 @@ const modelNameSpans = (setup, name) => setup.captureSpans().lines
   .flatMap((line) => line.spans)
   .filter((span) => span.text.includes(name))
 
+const expandCache = async (setup) => {
+  const y = setup.captureCharFrame().split("\n").findIndex((line) => line.includes("▸ Cache"))
+  assert.notEqual(y, -1, "collapsed Cache heading not found")
+  await setup.mockMouse.click(2, y)
+  await setup.renderOnce()
+  await setup.flush()
+}
+
 test("click handlers ignore drags and non-left clicks", async (t) => {
   let clickOnRelease
   try {
@@ -140,7 +148,7 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.match(frame, /Session Total\s+1M tok/)
     assert.match(frame, /Cache Hit\s+1M tok/)
     assert.match(frame, /Reasoning\s+5 tok/)
-    assert.match(frame, /Cache\s+99\.9\d%/)
+    assert.match(frame, /▸ Cache\s+99\.9\d%/)
     assert.doesNotMatch(frame, /◆ Mainagent\s+99\.99%/)
     assert.match(frame, /Last Hit \(● (?:\d+m )?\d+s\)\s+—\s+99\.98%/)
     assert.doesNotMatch(frame, /TTL:/)
@@ -247,7 +255,7 @@ test("renders cache rates and combined Last Hit details for the main agent and s
   if (!setup) return
   try {
     const frame = setup.captureCharFrame()
-    assert.match(frame, /Cache\s+99\.94%/)
+    assert.match(frame, /▸ Cache\s+99\.94%/)
     assert.match(frame, /◆ Mainagent\s+99\.99%/)
     assert.match(frame, /◆ Mainagent:/)
     assert.match(frame, /↳ Subagents:/)
@@ -295,13 +303,69 @@ test("renders an unavailable Last Hit age and advances valid ages live", async (
     const initialFrame = setup.captureCharFrame()
     const initialAge = ageIn(initialFrame)
     assert.ok(initialAge)
-    assert.match(initialFrame, /Last Hit \(● —\)\s+—\s+75\.00%/)
+    assert.match(initialFrame, /▸ Cache/)
+    assert.doesNotMatch(initialFrame, /↳ untimed/)
     assert.doesNotMatch(initialFrame, /TTL:/)
 
+    // Der Mainagent bleibt zugeklappt sichtbar: sein Timer muss weiterlaufen,
+    // damit Subagenten beim Überschreiten der fünf Minuten verschwinden können.
     await new Promise((resolve) => setTimeout(resolve, 1_100))
     await setup.renderOnce()
     await setup.flush()
     assert.notEqual(ageIn(setup.captureCharFrame()), initialAge)
+
+    await expandCache(setup)
+    const expandedFrame = setup.captureCharFrame()
+    assert.match(expandedFrame, /↳ untimed/)
+    assert.match(expandedFrame, /Last Hit \(● —\)\s+—\s+75\.00%/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("hides stale and untimed subagents until Cache is expanded", async (t) => {
+  const staleChild = {
+    session: {
+      id: "stale-child",
+      title: "stale-child",
+      model: modelRef,
+      cost: 0,
+      location,
+      tokens: { input: 500, output: 0, reasoning: 0, cache: { read: 500, write: 0 } },
+      permissions: [],
+    },
+    messages: [{ info: {
+      type: "assistant",
+      model: modelRef,
+      time: { completed: Date.now() - 300_000 },
+      tokens: { input: 25, cache: { read: 75, write: 0 } },
+    } }],
+  }
+  const untimedChild = {
+    session: {
+      id: "untimed-child",
+      title: "untimed-child",
+      model: modelRef,
+      cost: 0,
+      location,
+      tokens: { input: 500, output: 0, reasoning: 0, cache: { read: 500, write: 0 } },
+      permissions: [],
+    },
+    messages: [],
+  }
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [staleChild, untimedChild])
+  if (!setup) return
+  try {
+    const collapsedFrame = setup.captureCharFrame()
+    assert.match(collapsedFrame, /▸ Cache/)
+    assert.match(collapsedFrame, /◆ Mainagent\s+99\.99%/)
+    assert.doesNotMatch(collapsedFrame, /↳ stale-child/)
+    assert.doesNotMatch(collapsedFrame, /↳ untimed-child/)
+
+    await expandCache(setup)
+    const expandedFrame = setup.captureCharFrame()
+    assert.match(expandedFrame, /↳ stale-child/)
+    assert.match(expandedFrame, /↳ untimed-child/)
   } finally {
     await setup.dispose()
   }

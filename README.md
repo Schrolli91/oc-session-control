@@ -24,7 +24,7 @@ The sidebar shows data for the current session:
 
 - Session costs, including main agent and subagent costs, plus estimated cache savings.
 - Token totals for input, cache reads and writes, output, and reasoning. These are token counts, not context-window usage.
-- Cache hit rate, change since the last call, and time-to-live status.
+- Cache hit rate, change since the last call, and time-to-live status. Only recently active subagents are shown until the section is expanded.
 - Main agent status, model, context usage, and cost. Click the model name to open its details.
 - Loaded and unloaded skills with token estimates. Click a skill to insert its `@skill` reference into a focused prompt; it is not sent.
 - Subagent model, context, and loaded skills. Click a row to open that session.

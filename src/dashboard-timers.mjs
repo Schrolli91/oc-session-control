@@ -1,5 +1,14 @@
-export function cacheTtlTimerEligible(collapsed, timestamp) {
-  return !collapsed && Number.isFinite(timestamp)
+export const CACHE_FRESH_WINDOW_MS = 5 * 60_000
+
+// Main stays visible in both states; subagents only survive a collapsed Cache
+// section while their latest hit is younger than the five-minute window.
+export function cacheAgentVisible(isMain, timestamp, now, collapsed) {
+  if (isMain || !collapsed) return true
+  return Number.isFinite(timestamp) && now - timestamp < CACHE_FRESH_WINDOW_MS
+}
+
+export function cacheTtlTimerEligible(timestamp) {
+  return Number.isFinite(timestamp)
 }
 
 export function syncDashboardTimer(timer, scope, eligible, callback, delay) {
