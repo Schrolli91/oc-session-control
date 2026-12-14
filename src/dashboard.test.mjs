@@ -106,7 +106,7 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
   }
 }
 
-const renderSidebar = async (session, messages, t, width = 42) => {
+const renderSidebar = async (session, messages, t, width = 42, height = 24) => {
   let Dashboard
   try {
     ({ Dashboard } = await import("../dist/dashboard.js"))
@@ -166,7 +166,7 @@ const renderSidebar = async (session, messages, t, width = 42) => {
         }),
       ],
     })
-    const setup = await testRender(host, { width, height: 24 })
+    const setup = await testRender(host, { width, height })
     await setup.renderOnce()
     await setup.flush()
     return setup
@@ -446,14 +446,15 @@ test("keeps dashboard content clear of the sidebar scrollbar", async (t) => {
     if (!setup) return
     try {
       const lines = setup.captureCharFrame().split("\n")
-      const scrollbarColumn = width - 3
+      // The host's outer right inset is two cells; its scrollbar overlay is one cell.
+      const outerRightInset = 2
+      const scrollbarColumn = width - outerRightInset - 1
       const gutterColumn = scrollbarColumn - 1
       const scrollbar = /[█▀▄]/
       const barLines = lines.filter((line) => scrollbar.test(line[scrollbarColumn] ?? ""))
       assert.ok(barLines.length > 0, `host scrollbar is visible at ${width} cells`)
       for (const [index, line] of lines.entries()) {
-        if (!scrollbar.test(line[scrollbarColumn] ?? "")) continue
-        assert.equal(line[gutterColumn], " ", `gutter column in line ${index} at ${width} cells`)
+        assert.equal(line[gutterColumn] ?? " ", " ", `gutter column in line ${index} at ${width} cells`)
       }
       assert.ok(
         barLines.some((line) => /\$1\.2345|99\.98%/.test(line.slice(0, gutterColumn))),
@@ -461,11 +462,36 @@ test("keeps dashboard content clear of the sidebar scrollbar", async (t) => {
       )
       const usageBar = lines.find((line) => line.includes("━"))
       assert.ok(usageBar, `usage bar exists at ${width} cells`)
-      assert.equal(usageBar[gutterColumn], " ")
-      assert.ok(usageBar.lastIndexOf("━") < gutterColumn)
+      assert.equal(usageBar.lastIndexOf("━"), gutterColumn - 1)
+      const costLine = lines.find((line) => line.includes("$1.2345"))
+      assert.ok(costLine, `cost row exists at ${width} cells`)
+      assert.equal(costLine.lastIndexOf("5"), gutterColumn - 1)
     } finally {
       await setup.dispose()
     }
+  }
+})
+
+test("keeps the gutter when the sidebar does not scroll", async (t) => {
+  const width = 42
+  const setup = await renderSidebar(healthySession, [assistantMessage], t, width, 60)
+  if (!setup) return
+  try {
+    const lines = setup.captureCharFrame().split("\n")
+    const scrollbarColumn = width - 3
+    const gutterColumn = scrollbarColumn - 1
+    assert.ok(
+      lines.every((line) => !/[█▀▄]/.test(line[scrollbarColumn] ?? "")),
+      "host scrollbar is hidden",
+    )
+    for (const [index, line] of lines.entries()) {
+      assert.equal(line[gutterColumn] ?? " ", " ", `gutter column in line ${index} without scrolling`)
+    }
+    const costLine = lines.find((line) => line.includes("$1.2345"))
+    assert.ok(costLine, "cost row exists")
+    assert.equal(costLine[gutterColumn - 1], "5")
+  } finally {
+    await setup.dispose()
   }
 })
 

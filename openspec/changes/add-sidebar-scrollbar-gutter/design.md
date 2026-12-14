@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation. OpenCode's sidebar mounts plugin content in a vertically scrolling viewport whose scrollbar is an absolutely positioned, one-cell-wide overlay at the right edge. The host wraps `sidebar.content` in a box with `paddingRight={1}`, which reserves exactly the scrollbar's column but no gap beside it. The dashboard's root box fills the remaining content width, so right-aligned values and full-width bars reach the column next to the bar. A local render with the host's sidebar structure (40 columns, overflowing content) shows the bar in the last column and dashboard text in the column directly before it.
+See proposal.md for the motivation. OpenCode's sidebar mounts plugin content in a vertically scrolling viewport whose scrollbar is an absolutely positioned, one-cell-wide overlay at the inner right edge. The host wraps `sidebar.content` in a box with `paddingRight={1}`, which reserves exactly the scrollbar's column but no gap beside it. The dashboard's root box fills the remaining content width, so right-aligned values and full-width bars reach the column next to the bar. A local render with the host's sidebar structure (overflowing content) shows the bar in the overlay column and dashboard text in the column directly before it.
 
 ## Goals / Non-Goals
 
