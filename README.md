@@ -23,6 +23,7 @@ Restart OpenCode afterwards.
 The sidebar shows data for the current session:
 
 - Session costs, including main agent and subagent costs, plus estimated cache savings.
+- OpenCode Go allowance for the 5-hour, weekly, and monthly windows, shown when the location has a subscription.
 - Token totals for input, cache reads and writes, output, and reasoning. These are token counts, not context-window usage.
 - Cache hit rate, change since the last call, and time-to-live status.
 - Main agent status, model, context usage, and cost. Click the model name to open its details.
