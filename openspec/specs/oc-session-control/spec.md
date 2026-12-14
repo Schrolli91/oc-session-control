@@ -319,8 +319,8 @@ The dashboard MUST estimate cache savings by pricing each assistant call’s cac
 - **WHEN** a call’s cache-write premium exceeds its cache-read savings
 - **THEN** that call contributes zero to the estimate instead of a negative amount
 
-### Requirement: Show cache hit rates and the latest call
-The dashboard MUST show the agent family's cumulative cache hit rate in the “Cache” heading and show a separate hit rate and latest-call statistics for the main session and each known subagent. The family rate MUST be calculated from the family's summed counters, not as an average of agent rates. The “Cache” section MUST remain clickable, expanded by default, and indent the whole agent breakdown once under the “Cache” heading; each agent's single “Last Hit” row MUST align with its name and rate, showing the live age indicator inline on the left and latest-call statistics right-aligned. A subtle divider labeled “◆ Mainagent” MUST continue to separate Cache from the main entry.
+### Requirement: Show cache hit rates per agent
+The dashboard MUST show the agent family's cumulative cache hit rate in the “Cache” heading and a separate hit rate and latest-call statistics for the main session and each known subagent. The family rate MUST be calculated from the family's summed counters, not as an average of agent rates. Each agent's “Last Hit” row shows its latest-call statistics right-aligned and its live age inline on the left.
 
 #### Scenario: Show agent-family cache rates
 - **WHEN** cumulative token counters and at least one assistant call are available
@@ -350,13 +350,32 @@ The dashboard MUST show the agent family's cumulative cache hit rate in the “C
 - **WHEN** a subagent label is too long to fit before its right-aligned cache rate
 - **THEN** the subagent name is shortened on one line with a trailing ellipsis and leaves at least one blank character before the right-aligned rate, which retains its `%` suffix
 
-#### Scenario: Cache details are expanded by default
+#### Scenario: Cache data is unavailable
+- **WHEN** a family or agent rate, latest-call rate, or change cannot be computed from available data
+- **THEN** the dashboard shows it as unavailable instead of treating missing or invalid values as zero
+
+### Requirement: Collapse stale subagent cache blocks
+The “Cache” section MUST remain clickable and MUST start collapsed. While collapsed, the main session's block MUST always be shown, and a subagent's block MUST be shown only when that subagent's latest cache hit is younger than five minutes; subagents with no usable call timestamp MUST be hidden. Expanding MUST reveal every known subagent block, and collapsing MUST apply the five-minute rule again. A subtle divider labeled “◆ Mainagent” MUST separate Cache from the main entry.
+
+#### Scenario: Cache details start collapsed
 - **WHEN** the Cache overview is first displayed
-- **THEN** the `◆ Mainagent` row, each subagent row prefixed by a white `↳`, and each agent's combined “Last Hit” row with its live age indicator and latest-call statistics are indented once to align under the Cache heading, with the detail rows aligned with that agent's name and rate
+- **THEN** the heading and family hit rate are visible, the main agent block is shown, and a subagent block is shown only when that subagent's latest cache hit is younger than five minutes; the shown blocks are indented once to align under the Cache heading
+
+#### Scenario: Hide a stale subagent block while collapsed
+- **WHEN** the Cache overview is collapsed and a subagent's latest cache hit is five minutes old or older, or the subagent has no usable call timestamp
+- **THEN** that subagent block is hidden while the main agent block and the Cache heading remain visible
+
+#### Scenario: Keep the main agent block
+- **WHEN** the Cache overview is collapsed and the main session's latest cache hit is five minutes old or older, or the main session has no usable call timestamp
+- **THEN** the main agent block remains visible
 
 #### Scenario: Collapse and expand Cache details
 - **WHEN** the user clicks “Cache”
-- **THEN** all per-agent details are hidden or shown together while the heading and family hit rate remain visible
+- **THEN** expanding reveals every subagent block, including stale and timestamp-less ones, and collapsing again hides the stale and timestamp-less subagent blocks while keeping the heading, family hit rate, and main agent block visible
+
+#### Scenario: Hide a subagent when its cache ages past five minutes
+- **WHEN** the Cache overview is collapsed and a shown subagent's latest cache hit reaches five minutes of age
+- **THEN** that subagent block disappears without further user input
 
 #### Scenario: Visually separate Cache from the main agent
 - **WHEN** the Cache section and main entry are displayed one after the other
@@ -366,23 +385,23 @@ The dashboard MUST show the agent family's cumulative cache hit rate in the “C
 - **WHEN** the sidebar is narrower than a divider label and its surrounding spaces
 - **THEN** the divider shows a solid line without a truncated label
 
-#### Scenario: Cache data is unavailable
-- **WHEN** a family or agent rate, latest-call rate, or change cannot be computed from available data
-- **THEN** the dashboard shows it as unavailable instead of treating missing or invalid values as zero
-
 ### Requirement: Show cache TTL live
-The Cache section MUST show, for the main session and each known subagent, elapsed time since that session's latest assistant call as a running timer with a colored dot: green before three minutes, yellow from three to under five minutes, and red from five minutes onward. The timer and dot MUST appear inline in that agent's “Last Hit” row, and MUST be shown only when the Cache section is expanded.
+The Cache section MUST show, for the main session and each shown subagent, elapsed time since that session's latest assistant call as a running timer with a colored dot: green before three minutes, yellow from three to under five minutes, and red from five minutes onward. The timer and dot MUST appear inline in that agent's “Last Hit” row in both collapsed and expanded states, and MUST keep running while collapsed so blocks can age out of the five-minute window.
 
 #### Scenario: Update TTL color based on the latest call
-- **WHEN** time passes after the latest assistant call in one or more sessions while the Cache section is expanded
+- **WHEN** time passes after the latest assistant call in one or more shown sessions
 - **THEN** each inline timer continues from its own session's latest call and its dot changes color at the three- and five-minute thresholds
 
 #### Scenario: Update each agent's TTL independently
-- **WHEN** time passes after the latest assistant call in one or more sessions while Cache is expanded
+- **WHEN** time passes after the latest assistant call in one or more shown sessions
 - **THEN** each agent's inline timer advances from its own latest assistant-call timestamp, and its dot changes color at the three- and five-minute thresholds
 
+#### Scenario: Update TTL while collapsed
+- **WHEN** time passes after the latest assistant call in a shown session while the Cache section is collapsed
+- **THEN** the inline timer advances, its dot changes color at the three- and five-minute thresholds, and a subagent block disappears once its age reaches five minutes
+
 #### Scenario: Agent has no usable call timestamp
-- **WHEN** an agent has no assistant call with a usable timestamp
+- **WHEN** a shown agent has no assistant call with a usable timestamp
 - **THEN** its “Last Hit” row shows an unavailable age value and does not show a fresh, aging, or stale status color
 
 ### Requirement: Visualize main-agent context usage
@@ -581,6 +600,21 @@ Sidebar labels MUST fit their allocated terminal-cell width, including any trail
 #### Scenario: Apply consistent width semantics to every label
 - **WHEN** agent, cache, or skill labels are displayed beside other content
 - **THEN** their available widths and truncation use terminal-cell semantics and preserve the reserved space for adjacent content
+
+### Requirement: Keep sidebar content clear of the scrollbar
+The dashboard MUST reserve a blank right gutter at least one terminal cell wide inside its content area, so that no dashboard text, bar, or divider occupies the column where the host renders the sidebar scrollbar.
+
+#### Scenario: Scrollbar is visible
+- **WHEN** the sidebar content is taller than the visible sidebar and the host scrollbar is shown
+- **THEN** the rightmost dashboard column before the scrollbar is blank, and every right-aligned value, full-width bar, and divider ends at least one cell left of the scrollbar
+
+#### Scenario: Scrollbar is hidden
+- **WHEN** the sidebar content fits without scrolling and the host shows no scrollbar
+- **THEN** the dashboard keeps the same right gutter, so the content does not widen or shift when the scrollbar later appears
+
+#### Scenario: Narrow sidebar
+- **WHEN** the sidebar is narrow enough that labels are truncated
+- **THEN** truncation accounts for the reserved gutter, and the shortened content still ends before the scrollbar column
 
 ### Requirement: Stop pending session refresh work after disposal
 Disposal MUST prevent pending refresh work from starting additional host sync, invalidation, or form operations. Operations already started may finish, and their promises MUST settle without unhandled rejections.
