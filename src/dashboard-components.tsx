@@ -3,7 +3,7 @@ import { createMemo, createSignal, For } from "solid-js"
 import { formatLoadedSkillNames } from "./skills.mjs"
 import { contextFillColor, truncateAgentTitle } from "./agents.mjs"
 import { usageBarWidths } from "./usage.mjs"
-import { limitBarColor } from "./usage-limits.mjs"
+import { limitBarColor, limitMeterRuns } from "./usage-limits.mjs"
 
 const statusIcons = { question: "?", complete: "✓", aborted: "●", error: "×", idle: "●" }
 
@@ -104,6 +104,39 @@ export function TokenUsageBar(props) {
   )
 }
 
+// Go allowance meter: usage fills from the left, one dot marks how far the
+// window's time has progressed, and the remainder stays dimmed. The marker is
+// neutral-colored so it reads against every fill color. Colors are read inside
+// the JSX so a theme change recolors existing runs.
+export function LimitMeter(props) {
+  const [width, setWidth] = createSignal(0)
+  const runs = createMemo(() => limitMeterRuns(props.percent, props.elapsed, width()))
+  const runColor = (kind) => {
+    if (kind === "tick") return props.colors().text.base
+    if (kind === "fill") return limitBarColor(props.percent, props.limited, props.colors())
+    return props.colors().text.faint
+  }
+  return (
+    <box
+      width="100%"
+      height={1}
+      flexDirection="row"
+      overflow="hidden"
+      onSizeChange={function () { setWidth(this.width) }}
+    >
+      <For each={runs() ?? []}>
+        {(run) => (
+          <text
+            fg={runColor(run.kind)}
+            attributes={run.kind === "unused" ? TextAttributes.DIM : undefined}
+            wrapMode="none"
+          >{(run.kind === "tick" ? "•" : "━").repeat(run.width)}</text>
+        )}
+      </For>
+    </box>
+  )
+}
+
 export function LimitMeterRow(props) {
   const colors = () => props.colors()
   return (
@@ -113,10 +146,12 @@ export function LimitMeterRow(props) {
       </box>
       <text fg={colors().text.muted} flexShrink={0}> </text>
       <box flexBasis={0} flexGrow={1} minWidth={0}>
-        <TokenUsageBar segments={[
-          { value: props.percent, color: limitBarColor(props.percent, props.limited, colors()) },
-          { value: 100 - props.percent, color: colors().text.faint, attributes: TextAttributes.DIM },
-        ]} />
+        <LimitMeter
+          percent={props.percent}
+          elapsed={props.elapsed}
+          limited={props.limited}
+          colors={colors}
+        />
       </box>
       <text fg={colors().text.muted} flexShrink={0}> </text>
       <text fg={colors().text.muted} flexShrink={0} wrapMode="none">{props.text.padStart(props.textWidth)}</text>
