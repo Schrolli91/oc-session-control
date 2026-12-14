@@ -1,4 +1,4 @@
-export const CACHE_FRESH_WINDOW_MS = 5 * 60_000
+import { CACHE_FRESH_WINDOW_MS } from "./cache-policy.mjs"
 
 // Main stays visible in both states; subagents only survive a collapsed Cache
 // section while their latest hit is younger than the five-minute window.

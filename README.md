@@ -36,13 +36,17 @@ Click a section heading to collapse or expand it. The dashboard is mouse-only an
 
 When you start `opencode` from this repository, OpenCode automatically discovers and loads the local plugin from `.opencode/plugins/`.
 
-Run the checks with:
+The full verification suite requires Node.js 26.4.0. The dashboard render tests resolve browser conditions and need the experimental FFI runtime, so plain `npm test` skips them.
+
+Run the full order with:
 
 ```sh
 npm run build
-npm test
+npm run test:full
 npm run check
 ```
+
+`npm run verify` runs all three in that order. Use `npm test` for a quick unit-only loop when the FFI runtime is unavailable.
 
 ## License
 

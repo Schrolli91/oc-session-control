@@ -8,6 +8,15 @@ export const goLimitLabels = { rolling: "5h", weekly: "We", monthly: "Mo" }
 
 export const goLimitWindowOrder = ["rolling", "weekly", "monthly"]
 
+// The host exposes the current usage alias and the deprecated one; the first
+// object with a callable `limits` wins so the dashboard keeps its receiver.
+export function resolveUsageLimitsClient(client) {
+  for (const candidate of [client?.experimental?.usage, client?.usage]) {
+    if (candidate && typeof candidate.limits === "function") return candidate
+  }
+  return undefined
+}
+
 const goWindowLengths = {
   rolling: 5 * 60 * 60_000,
   weekly: 7 * 24 * 60 * 60_000,

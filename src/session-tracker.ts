@@ -1,7 +1,5 @@
 import { createComputed, createRoot, createSignal } from "solid-js"
-import { familyEventSessionIDs, getSessionLocation } from "./agents.mjs"
-
-const locationKey = (value) => JSON.stringify([value.directory, value.workspaceID])
+import { familyEventSessionIDs, getSessionLocation, locationKey } from "./agents.mjs"
 
 export function createSessionTracker(context, location) {
   const [executingSessionIDs, setExecutingSessionIDs] = createSignal(new Set())
@@ -167,7 +165,13 @@ export function createSessionTracker(context, location) {
   const refreshEvent = (event, options = {}) => {
     const rootID = event.data?.parentID ?? event.data?.sessionID ?? event.data?.form?.sessionID
     if (!rootID || disposed) return
-    const affected = familyEventSessionIDs([rootID], event)
+    // Once the family is known, only its sessions may trigger host work. Resolve
+    // every active session so a known child still refreshes its parent, while a
+    // displayed subagent ignores the parent outside its active family.
+    const affected = activeSessionIDs
+      ? [...new Set([...activeSessionIDs].flatMap((id) => familyEventSessionIDs([id], event)))]
+      : familyEventSessionIDs([rootID], event)
+    if (affected.length === 0) return
     void Promise.all(affected.map((id) => refreshSession(id, options))).catch(() => {})
   }
   const trackExecution = (event, result) => {

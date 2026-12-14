@@ -41,7 +41,7 @@ const makeContext = (session, messages, subagents = [], skills = [], actions = {
       location: {
         agent: { list: () => [], sync: async () => {} },
         skill: { list: () => skills, sync: async () => {} },
-        model: { list: (target) => (target === location ? models : []), sync: async () => {} },
+        model: { list: (target) => (target === location ? actions.models ?? models : []), sync: async () => {} },
         provider: { list: () => [], sync: async () => {} },
       },
     },
@@ -51,7 +51,7 @@ const makeContext = (session, messages, subagents = [], skills = [], actions = {
     },
     // The current client path is `experimental.usage`; the `usage` alias
     // still exists as in the real client.
-    client: {
+    client: actions.client ?? {
       experimental: { usage: { limits } },
       usage: { limits },
     },
@@ -111,7 +111,7 @@ const renderSidebar = async (session, messages, t, width = 42, height = 24) => {
   try {
     ({ Dashboard } = await import("../dist/dashboard.js"))
   } catch {
-    t.skip("dist/ fehlt — zuerst `npm run build` ausführen")
+    t.skip("dist/ missing — run `npm run build` first")
     return undefined
   }
   try {
@@ -171,7 +171,7 @@ const renderSidebar = async (session, messages, t, width = 42, height = 24) => {
     await setup.flush()
     return setup
   } catch (error) {
-    t.skip(`OpenTUI-FFI nicht verfügbar: ${error?.message ?? error}`)
+    t.skip(`OpenTUI FFI unavailable: ${error?.message ?? error}`)
     return undefined
   }
 }
@@ -360,6 +360,45 @@ test("hides the OpenCode Abo block without a Go subscription", async (t) => {
     assert.doesNotMatch(frame, /OpenCode Abo/)
     assert.doesNotMatch(frame, /■ <75%/)
     assert.doesNotMatch(frame, /^5h /m)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("falls back to the legacy Go limits client when the newer alias lacks limits", async (t) => {
+  const go = {
+    rolling: { percent: 12.4, limited: false, resetsAt: 1 },
+    weekly: { percent: 74.9, limited: false, resetsAt: 2 },
+    monthly: { percent: 95, limited: false, resetsAt: 3 },
+  }
+  const limits = async ({ location: target }) => ({ location: target, data: { go } })
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    client: { experimental: { usage: {} }, usage: { limits } },
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /OpenCode Abo/)
+    assert.match(frame, /12\.4%/)
+    assert.match(frame, /74\.9%/)
+    assert.match(frame, /95%/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("hides the Go block when neither client path exposes limits", async (t) => {
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    client: { experimental: { usage: {} }, usage: {} },
+  })
+  if (!setup) return
+  try {
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /Session usage/)
+    assert.doesNotMatch(frame, /OpenCode Abo/)
   } finally {
     await setup.dispose()
   }
@@ -560,6 +599,38 @@ test("keeps the gutter when the sidebar does not scroll", async (t) => {
     const costLine = lines.find((line) => line.includes("$1.2345"))
     assert.ok(costLine, "cost row exists")
     assert.equal(costLine[gutterColumn - 1], "5")
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("fails the family cache rate closed when the cache-write counter is unavailable", async (t) => {
+  const brokenSession = {
+    ...healthySession,
+    tokens: { ...healthySession.tokens, cache: { read: 1_000_000 } },
+  }
+  const child = {
+    session: {
+      id: "child",
+      title: "child",
+      model: modelRef,
+      cost: 0,
+      location,
+      tokens: { input: 500, output: 0, reasoning: 0, cache: { read: 500, write: 0 } },
+      permissions: [],
+    },
+    messages: [assistantMessage],
+  }
+  const setup = await renderDashboard(brokenSession, [assistantMessage], t, [child])
+  if (!setup) return
+  try {
+    const frame = setup.captureCharFrame()
+    // The aggregate lacks cacheWrite, so the family heading must not invent a zero.
+    assert.match(frame, /▸ Cache\s+—/)
+    assert.doesNotMatch(frame, /▸ Cache\s+\d/)
+    // Per-agent rates keep their own complete-call convention.
+    assert.match(frame, /◆ Mainagent\s+99\.99%/)
+    assert.match(frame, /↳ child\s+50\.00%/)
   } finally {
     await setup.dispose()
   }
@@ -800,6 +871,68 @@ test("does not underline an unavailable model label", async (t) => {
   }
 })
 
+test("opens model details from a malformed cost catalog without breaking the sidebar", async (t) => {
+  const malformedModels = [{ ...models[0], cost: [null, undefined, { input: 3 }] }]
+  const modelDialogs = []
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    models: malformedModels,
+    alert: (dialog) => {
+      modelDialogs.push(dialog)
+      return Promise.resolve()
+    },
+  })
+  if (!setup) return
+  try {
+    const lines = setup.captureCharFrame().split("\n")
+    const modelY = lines.findIndex((line) => line.includes("Model:") && line.includes("Claude Sonnet 4.5"))
+    assert.notEqual(modelY, -1)
+    const modelX = lines[modelY].indexOf("Claude Sonnet 4.5")
+    await setup.mockMouse.click(modelX, modelY)
+
+    assert.equal(modelDialogs.length, 1)
+    assert.match(modelDialogs[0].message, /Input: +\$3\.00\/M/)
+    assert.match(modelDialogs[0].message, /Cached input: +unavailable/)
+    assert.match(setup.captureCharFrame(), /Session usage/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("keeps the sidebar usable when the model-details dialog rejects", async (t) => {
+  const rejections = []
+  const onRejection = (reason) => rejections.push(reason)
+  process.on("unhandledRejection", onRejection)
+  let dialogs = 0
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    alert: () => {
+      dialogs += 1
+      return Promise.reject(new Error("dialog closed"))
+    },
+  })
+  if (!setup) {
+    process.off("unhandledRejection", onRejection)
+    return
+  }
+  try {
+    const lines = setup.captureCharFrame().split("\n")
+    const modelY = lines.findIndex((line) => line.includes("Model:") && line.includes("Claude Sonnet 4.5"))
+    assert.notEqual(modelY, -1)
+    await setup.mockMouse.click(lines[modelY].indexOf("Claude Sonnet 4.5"), modelY)
+    await new Promise((resolve) => setImmediate(resolve))
+    await setup.renderOnce()
+    await setup.flush()
+
+    assert.equal(dialogs, 1)
+    assert.deepEqual(rejections, [])
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /Session usage/)
+    assert.match(frame, /Claude Sonnet 4\.5/)
+  } finally {
+    process.off("unhandledRejection", onRejection)
+    await setup.dispose()
+  }
+})
+
 test("renders a bare dash instead of '— tok' for an invalid token field", async (t) => {
   const brokenSession = {
     ...healthySession,
@@ -811,7 +944,7 @@ test("renders a bare dash instead of '— tok' for an invalid token field", asyn
     const frame = setup.captureCharFrame()
     // The group totals are invalid → Session Total shows only "—".
     assert.match(frame, /Session Total\s+—/)
-    assert.ok(!frame.includes("— tok"), "kein '— tok'-Platzhalter im Frame")
+    assert.ok(!frame.includes("— tok"), "no '— tok' placeholder in the frame")
   } finally {
     await setup.dispose()
   }

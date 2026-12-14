@@ -52,6 +52,6 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      - run: npm run test:full
       - run: npm run check
       - run: npm publish --provenance --access public

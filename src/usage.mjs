@@ -1,3 +1,4 @@
+import { CACHE_AGING_WINDOW_MS, CACHE_FRESH_WINDOW_MS } from "./cache-policy.mjs"
 import { findModel, getModelBaseCost, getModelCostTiers } from "./models.mjs"
 
 export function latestAssistantUsage(messages) {
@@ -195,6 +196,16 @@ export function cacheHitRate(input, cacheRead, cacheWrite = 0) {
   return rate === undefined ? undefined : Number(rate.toPrecision(15))
 }
 
+export function completeCacheHitRate(input, cacheRead, cacheWrite) {
+  // Aggregated family counters are all-or-nothing: an unavailable counter is not zero.
+  if (
+    !Number.isFinite(input) || input < 0 ||
+    !Number.isFinite(cacheRead) || cacheRead < 0 ||
+    !Number.isFinite(cacheWrite) || cacheWrite < 0
+  ) return undefined
+  return cacheHitRate(input, cacheRead, cacheWrite)
+}
+
 export function lastCacheCallStats(messages) {
   if (!Array.isArray(messages)) return undefined
   const calls = []
@@ -249,8 +260,8 @@ export function formatPercentageChange(value) {
 }
 
 export function cacheTtlStatus(elapsed) {
-  if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 5 * 60_000) return "stale"
-  if (elapsed < 3 * 60_000) return "fresh"
+  if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= CACHE_FRESH_WINDOW_MS) return "stale"
+  if (elapsed < CACHE_AGING_WINDOW_MS) return "fresh"
   return "aging"
 }
 

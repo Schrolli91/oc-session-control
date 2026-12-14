@@ -6,6 +6,7 @@ import {
   buildUsageBreakdown,
   cacheHitRate,
   cacheTtlStatus,
+  completeCacheHitRate,
   elapsedSince,
   formatElapsed,
   formatPercentage,
@@ -256,6 +257,21 @@ test("omits usage bar widths for missing, invalid, or zero distributions", () =>
   }
 })
 
+test("treats a malformed cost catalog as unavailable savings", () => {
+  const usage = aggregateUsage(
+    ["main"],
+    () => ({ tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 1_000_000, write: 0 } } }),
+    () => [{
+      type: "assistant",
+      model: { providerID: "provider", id: "model" },
+      tokens: { input: 0, cache: { read: 1_000_000, write: 0 } },
+    }],
+    [{ providerID: "provider", modelID: "model", cost: [null, "invalid", 42] }],
+  )
+
+  assert.deepEqual(usage.saved, { total: 0, known: 0, missing: 1 })
+})
+
 test("leaves estimated cache savings unpriced when model pricing is missing", () => {
   const usage = aggregateUsage(
     ["main"],
@@ -422,6 +438,17 @@ test("appends the unit only to valid token totals", () => {
   assert.equal(formatTokenTotalWithUnit(undefined), "—")
   assert.equal(formatTokenTotalWithUnit(-1), "—")
   assert.equal(formatTokenTotalWithUnit(NaN), "—")
+})
+
+test("computes the family rate only from complete cache counters", () => {
+  assert.equal(completeCacheHitRate(700, 300, 0), 30)
+  assert.equal(completeCacheHitRate(700, 300, 1_000), 15)
+  assert.equal(completeCacheHitRate(700, 300, undefined), undefined)
+  assert.equal(completeCacheHitRate(undefined, 300, 0), undefined)
+  assert.equal(completeCacheHitRate(700, undefined, 0), undefined)
+  assert.equal(completeCacheHitRate(700, 300, -1), undefined)
+  assert.equal(completeCacheHitRate(700, "300", 0), undefined)
+  assert.equal(completeCacheHitRate(0, 0, 0), undefined)
 })
 
 test("calculates family and per-session cache hit rates and call changes", () => {

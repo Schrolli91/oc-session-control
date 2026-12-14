@@ -8,6 +8,7 @@ import {
   goWindowElapsedPercent,
   limitBarColor,
   limitMeterRuns,
+  resolveUsageLimitsClient,
 } from "./usage-limits.mjs"
 
 const colors = { contextFill: { green: "green", yellow: "yellow", red: "red" } }
@@ -69,6 +70,22 @@ test("returns no rows when any meter is malformed", () => {
     { rolling: meter(1), weekly: { limited: true }, monthly: meter(1) },
   ]
   for (const payload of payloads) assert.deepEqual(goLimitRows(payload), [])
+})
+
+test("resolves the Go limits client from either supported alias", () => {
+  const newer = { limits: () => "newer" }
+  const legacy = { limits: () => "legacy" }
+
+  assert.strictEqual(resolveUsageLimitsClient({ experimental: { usage: newer }, usage: legacy }), newer)
+  assert.strictEqual(resolveUsageLimitsClient({ experimental: { usage: {} }, usage: legacy }), legacy)
+  assert.strictEqual(resolveUsageLimitsClient({ usage: legacy }), legacy)
+  assert.equal(resolveUsageLimitsClient({ experimental: { usage: {} }, usage: {} }), undefined)
+  assert.equal(resolveUsageLimitsClient({ experimental: { usage: { limits: 1 } } }), undefined)
+  assert.equal(resolveUsageLimitsClient(undefined), undefined)
+  assert.equal(resolveUsageLimitsClient(null), undefined)
+
+  const receiver = { value: 7, limits() { return this.value } }
+  assert.equal(resolveUsageLimitsClient({ experimental: { usage: receiver } }).limits(), 7)
 })
 
 test("selects the bar color on the utilization thresholds", () => {

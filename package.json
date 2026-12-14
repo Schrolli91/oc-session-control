@@ -26,6 +26,8 @@
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.mjs\"",
+    "test:full": "node --conditions=browser --experimental-ffi --test \"src/**/*.test.mjs\"",
+    "verify": "npm run build && npm run test:full && npm run check",
     "prepublishOnly": "npm run build"
   },
   "publishConfig": {

@@ -1,6 +1,5 @@
 import stringWidth from "string-width"
 import { formatCost } from "./costs.mjs"
-import { findModel } from "./models.mjs"
 import { formatTokenCount, formatTokenTotal } from "./usage.mjs"
 export { contextFillColor, getThemeColors } from "./theme.mjs"
 
@@ -66,6 +65,11 @@ export function getSessionLocation(session, fallback) {
   return session?.location ?? fallback
 }
 
+// Two locations describe the same workspace when directory and workspace ID match.
+export function locationKey(value) {
+  return JSON.stringify([value.directory, value.workspaceID])
+}
+
 export function getAgentStatus(status, waitingForInput, isExecuting = false, result) {
   if (waitingForInput) return "question"
   if (isExecuting || status === "running" || status?.type === "busy" || status?.type === "retry") {
@@ -75,31 +79,6 @@ export function getAgentStatus(status, waitingForInput, isExecuting = false, res
   if (result === "aborted") return "aborted"
   if (result === "error") return "error"
   return "idle"
-}
-
-export function getContextFill(assistant, models) {
-  const tokens = assistant?.tokens
-  const modelRef = assistant?.model
-  if (!tokens || !modelRef) return undefined
-
-  const model = findModel(modelRef, models)
-  const limit = model?.limit?.context
-  const input = tokens.input
-  const cacheRead = tokens.cache?.read
-  const cacheWrite = tokens.cache?.write
-
-  if (
-    !Number.isFinite(limit) || limit <= 0 ||
-    !Number.isFinite(input) || input < 0 ||
-    !Number.isFinite(cacheRead) || cacheRead < 0 ||
-    !Number.isFinite(cacheWrite) || cacheWrite < 0
-  ) {
-    return undefined
-  }
-
-  const used = input + cacheRead + cacheWrite
-  if (!Number.isFinite(used)) return undefined
-  return { used, limit, percentage: (used / limit) * 100 }
 }
 
 export function formatContextFill(fill) {

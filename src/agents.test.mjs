@@ -6,7 +6,6 @@ import {
   familyEventSessionIDs,
   formatContextFill,
   getAgentStatus,
-  getContextFill,
   getSessionLocation,
   getThemeColors,
   sortSubagentSessionIDs,
@@ -159,44 +158,15 @@ test("maps session execution and pending questions to semantic status keys", () 
   assert.equal(getAgentStatus({ type: "busy" }, true), "question")
 })
 
-test("computes context fill from prompt and cache tokens against the matching model limit", () => {
-  const fill = getContextFill(
-    {
-      model: { providerID: "provider", id: "model-a" },
-      tokens: { input: 100, cache: { read: 20, write: 5 } },
-    },
-    [{ providerID: "provider", modelID: "model-a", limit: { context: 500 } }],
-  )
-  assert.deepEqual(fill, { used: 125, limit: 500, percentage: 25 })
-  assert.equal(formatContextFill(fill), "125 / 500 tok")
+test("formats context fill compactly against the model limit", () => {
+  assert.equal(formatContextFill({ used: 125, limit: 500 }), "125 / 500 tok")
   assert.equal(formatContextFill({ used: 60_100, limit: 1_000_000 }), "60.1k / 1M tok")
   assert.equal(formatContextFill({ used: 1_234_000, limit: 1_000_000 }), "1.2m / 1M tok")
   assert.equal(formatContextFill({ used: 1_234_000_000, limit: 2_000_000_000 }), "1.2b / 2B tok")
 })
 
 test("reports context unavailable when usage or model limit is missing", () => {
-  assert.equal(getContextFill(undefined, []), undefined)
-  assert.equal(
-    formatContextFill(getContextFill({ tokens: { input: 10 } }, [])),
-    "unavailable",
-  )
-})
-
-test("rejects negative context counters and preserves valid zero counters", () => {
-  const models = [{ providerID: "provider", modelID: "model", limit: { context: 500 } }]
-  const model = { providerID: "provider", id: "model" }
-  for (const tokens of [
-    { input: -1, cache: { read: 0, write: 0 } },
-    { input: 1, cache: { read: -1, write: 0 } },
-    { input: 1, cache: { read: 0, write: -1 } },
-  ]) {
-    assert.equal(getContextFill({ model, tokens }, models), undefined)
-  }
-  assert.deepEqual(getContextFill({ model, tokens: { input: 0, cache: { read: 0, write: 0 } } }, models), {
-    used: 0,
-    limit: 500,
-    percentage: 0,
-  })
+  assert.equal(formatContextFill(undefined), "unavailable")
 })
 
 test("uses complete plugin-owned accent maps for light and dark modes", () => {
