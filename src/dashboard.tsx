@@ -113,7 +113,12 @@ export function Dashboard(props) {
     getExecutionResult: (id) => executionResults().get(id),
     skillCatalog: registeredSkills(),
   }))
-  const viewModel = createMemo(() => buildDashboardViewModel(rows(), orderedSkills(), loadedSkillIDs()))
+  const viewModel = createMemo(() => buildDashboardViewModel(
+    rows(),
+    orderedSkills(),
+    loadedSkillIDs(),
+    executionResults(),
+  ))
   const mainRow = () => viewModel().mainRow
   const subagentRows = () => viewModel().subagentRows
   const subagentIDs = () => viewModel().subagentIDs

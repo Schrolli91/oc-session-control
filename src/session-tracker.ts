@@ -187,8 +187,14 @@ export function createSessionTracker(context, location) {
       })
       setExecutionResults((current) => {
         const next = new Map(current)
-        if (active) next.delete(id)
-        else next.set(id, result)
+        if (active) {
+          next.delete(id)
+        } else {
+          // Map insertion order is the finish sequence: delete first so a
+          // repeated finish without a fresh start moves to the newest position.
+          next.delete(id)
+          next.set(id, result)
+        }
         return next
       })
     }

@@ -187,6 +187,20 @@ test("rejects negative context counters and preserves valid zero counters", () =
   assert.equal(zero.contextPercentage, 0)
 })
 
+test("orders finished subagents by observed finish recency and keeps unknown finishes in family order", () => {
+  const rows = rowsFor({
+    sessionIDs: ["main", "old", "unknown", "new"],
+    getExecutionResult: (id) => ({ old: "success", new: "aborted" })[id],
+  })
+
+  const ordered = (executionResults) =>
+    buildDashboardViewModel(rows, [], new Set(), executionResults).subagentIDs
+
+  assert.deepEqual(ordered(new Map([["old", "success"], ["new", "aborted"]])), ["new", "old", "unknown"])
+  assert.deepEqual(ordered(new Map()), ["old", "unknown", "new"])
+  assert.deepEqual(buildDashboardViewModel(rows).subagentIDs, ["old", "unknown", "new"])
+})
+
 test("counts subagents and summarizes loaded skill tokens", () => {
   const rows = rowsFor()
   const skills = [

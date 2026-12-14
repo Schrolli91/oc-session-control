@@ -140,8 +140,28 @@ The dashboard MUST show a status icon for the main session and each subagent, pr
 - **THEN** the dashboard shows a gray dot instead of a success icon
 
 #### Scenario: Prioritize subagents by status
-- **WHEN** the agent family contains subagents waiting for input, running, failed, successful, aborted, and idle
-- **THEN** the main session remains first; subagents appear in that order and retain their existing order within each status group
+- **WHEN** the agent family contains subagents waiting for input, running, successful, failed, aborted, and idle
+- **THEN** the main session remains first, waiting and running subagents appear above every finished subagent, and finished subagents appear below them with the most recently finished first
+
+#### Scenario: Order finished subagents by finish recency
+- **WHEN** two or more subagents have finished and another subagent finishes
+- **THEN** the most recently finished subagent appears directly below the active subagents and every previously finished subagent keeps its position below it
+
+#### Scenario: Finished status changes keep positions
+- **WHEN** a finished subagent's status changes between successful, failed, aborted, and idle without a new finish event
+- **THEN** its position in the finished block does not change
+
+#### Scenario: Repeated finish event
+- **WHEN** a subagent reports another terminal execution event without a fresh start
+- **THEN** it counts as a new finish and moves to the newest position in the finished block
+
+#### Scenario: Resumed subagent rejoins the active block
+- **WHEN** a finished subagent starts running or waits for input again
+- **THEN** it moves above the finished block, and when it finishes again it becomes the most recently finished subagent
+
+#### Scenario: Finish time is unknown
+- **WHEN** subagents are already finished or idle when the dashboard first observes them
+- **THEN** they appear below subagents with a known finish time, in family order
 
 ### Requirement: Keep subagent rows stable during unrelated session updates
 The sidebar MUST keep each subagent row visible without flicker when updates to another session leave that subagent’s displayed values unchanged.
@@ -151,7 +171,7 @@ The sidebar MUST keep each subagent row visible without flicker when updates to 
 - **THEN** each idle subagent row remains visible without flicker
 
 #### Scenario: Subagent rows reorder after a status change
-- **WHEN** a subagent status changes and the list reorders by status priority
+- **WHEN** a subagent becomes active or finishes and the list reorders
 - **THEN** each row remains associated with its session, and its displayed status and actions target that session
 
 ### Requirement: Use colors from the active theme

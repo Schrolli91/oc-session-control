@@ -32,7 +32,7 @@ test("builds one cost row for the main session and each subagent", () => {
   ])
 })
 
-test("sorts subagents by status priority and preserves order within each status", () => {
+test("keeps active subagents above finished ones with waiting before running", () => {
   const rows = ["idle-a", "active-a", "success-a", "waiting-a", "error-a", "aborted-a", "idle-b", "active-b", "success-b", "waiting-b", "error-b", "aborted-b"].map((sessionID) => ({
     sessionID,
     status: sessionID.startsWith("waiting") ? "question"
@@ -46,13 +46,57 @@ test("sorts subagents by status priority and preserves order within each status"
 
   assert.deepEqual(sorted.map((row) => row.sessionID), [
     "waiting-a", "waiting-b", "active-a", "active-b",
-    "error-a", "error-b", "success-a", "success-b",
-    "aborted-a", "aborted-b", "idle-a", "idle-b",
+    "idle-a", "success-a", "error-a", "aborted-a",
+    "idle-b", "success-b", "error-b", "aborted-b",
   ])
   assert.deepEqual(rows.map((row) => row.sessionID), [
     "idle-a", "active-a", "success-a", "waiting-a", "error-a", "aborted-a",
     "idle-b", "active-b", "success-b", "waiting-b", "error-b", "aborted-b",
   ])
+})
+
+test("orders observed finishes newest-first and leaves unknown finishes in family order", () => {
+  const rows = [
+    { sessionID: "old", status: "complete" },
+    { sessionID: "unknown-finished", status: "idle" },
+    { sessionID: "new", status: "aborted" },
+    { sessionID: "running", status: "working" },
+    // A resumed subagent waits for input but may still carry its old finish index.
+    { sessionID: "waiting", status: "question" },
+  ]
+  const finishIndex = new Map([["old", 0], ["new", 1], ["waiting", 2]])
+
+  assert.deepEqual(
+    sortSubagentsByActivity(rows, finishIndex).map((row) => row.sessionID),
+    ["waiting", "running", "new", "old", "unknown-finished"],
+  )
+  assert.deepEqual(
+    sortSubagentSessionIDs(rows, finishIndex),
+    ["waiting", "running", "new", "old", "unknown-finished"],
+  )
+})
+
+test("keeps finished rows in place when their status value changes", () => {
+  const finishIndex = new Map([["first", 0], ["second", 1]])
+  const rows = [
+    { sessionID: "unknown", status: "idle" },
+    { sessionID: "first", status: "complete" },
+    { sessionID: "second", status: "error" },
+  ]
+  const changed = [
+    { sessionID: "unknown", status: "aborted" },
+    { sessionID: "first", status: "idle" },
+    { sessionID: "second", status: "complete" },
+  ]
+
+  assert.deepEqual(
+    sortSubagentSessionIDs(rows, finishIndex),
+    ["second", "first", "unknown"],
+  )
+  assert.deepEqual(
+    sortSubagentSessionIDs(changed, finishIndex),
+    ["second", "first", "unknown"],
+  )
 })
 
 test("sorts rows with missing status after rows with known status", () => {
@@ -79,7 +123,7 @@ test("uses the session ID when session title and agent name are not strings", ()
   assert.deepEqual(rows.map((row) => row.label), ["researcher", "bad-name"])
 })
 
-test("keeps stable session IDs in status-priority order across refreshed row objects", () => {
+test("keeps stable session IDs in activity order across refreshed row objects", () => {
   const rows = [
     { sessionID: "idle", status: "idle" },
     { sessionID: "working", status: "working" },
