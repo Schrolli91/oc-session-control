@@ -3,8 +3,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup } from "solid-js
 import { TextAttributes } from "@opentui/core"
 import {
   AgentEntry,
+  BarLegend,
   clickOnRelease,
   CollapsibleHeader,
+  LimitMeterRow,
   SectionDivider,
   TokenUsageBar,
   UsageStat,
@@ -36,6 +38,7 @@ import {
   formatTokenTotalWithUnit,
   sessionCacheStats,
 } from "./usage.mjs"
+import { goLimitRows } from "./usage-limits.mjs"
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const locationKey = (value) => JSON.stringify([value.directory, value.workspaceID])
@@ -70,6 +73,7 @@ export function Dashboard(props) {
   const [sessionUsageCollapsed, setSessionUsageCollapsed] = createSignal(false)
   const [sessionTotalCollapsed, setSessionTotalCollapsed] = createSignal(false)
   const [cacheCollapsed, setCacheCollapsed] = createSignal(false)
+  const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(false)
   // shortcut: use 48 columns until the first resize reports the actual row width.
   const [cacheRowWidth, setCacheRowWidth] = createSignal(48)
   const displayedSkills = createMemo(() =>
@@ -187,6 +191,35 @@ export function Dashboard(props) {
     const id = sessionID()
     if (id) void refreshFamily(id).catch(() => {})
   })
+  // Go allowances are per workspace, not per session: the request only knows a
+  // directory, so the displayed session's directory drives the poll.
+  const [goLimits, setGoLimits] = createSignal()
+  const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
+  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits()))
+  // Shared width of the percentage column: all three meters stay equally long.
+  const goLimitTextWidth = createMemo(() =>
+    goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
+  )
+  createEffect(() => {
+    const directory = goLimitDirectory()
+    // `client.usage` is the deprecated alias; `client.experimental.usage` is current.
+    // The fallback covers hosts that have not migrated off the old path yet.
+    const usage = context.client?.experimental?.usage ?? context.client?.usage
+    // The effect only runs when the directory changes: values from the previous
+    // location must not be shown as current.
+    setGoLimits(undefined)
+    if (!directory || typeof usage?.limits !== "function") return
+    const load = async () => {
+      const response = await usage.limits({ location: { directory } })
+      // A late response from another location must not overwrite the display.
+      if (goLimitDirectory() !== directory) return
+      setGoLimits(response?.data?.go)
+    }
+    // Errors keep the last good payload instead of clearing the block.
+    void load().catch(() => {})
+    const timer = setInterval(() => { void load().catch(() => {}) }, 60_000)
+    onCleanup(() => clearInterval(timer))
+  })
 
   const openModelDetails = (model, modelRef, id) => {
     const provider = providersForSession(id).find((entry) => entry.id === modelRef.providerID)
@@ -224,6 +257,39 @@ export function Dashboard(props) {
           </box>
           <text> </text>
         </>
+      ) : null}
+      {goLimitMeterRows().length > 0 ? (
+        <box width="100%" flexDirection="column">
+          <CollapsibleHeader
+            colors={colors}
+            label="OpenCode Abo"
+            collapsed={goLimitsCollapsed()}
+            onToggle={() => setGoLimitsCollapsed((collapsed) => !collapsed)}
+          />
+          {!goLimitsCollapsed() ? (
+            <>
+              <For each={goLimitMeterRows()}>
+                {(row) => <LimitMeterRow
+                  colors={colors}
+                  label={row.label}
+                  percent={row.percent}
+                  limited={row.limited}
+                  text={row.text}
+                  textWidth={goLimitTextWidth()}
+                />}
+              </For>
+              {/* 2-cell label + 1-cell gap: the squares start at the meter column. */}
+              <box width="100%" paddingLeft={3}>
+                <BarLegend items={[
+                  { color: colors().contextFill.green, label: "<75%" },
+                  { color: colors().contextFill.yellow, label: "<90%" },
+                  { color: colors().contextFill.red, label: "≥90%" },
+                ]} colors={colors} />
+              </box>
+              <text> </text>
+            </>
+          ) : null}
+        </box>
       ) : null}
       <SectionDivider colors={colors} label="Session Overview" />
       <CollapsibleHeader
