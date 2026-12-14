@@ -23,7 +23,7 @@ import { getSessionLocation, truncateAgentTitle } from "./agents.mjs"
 import { getThemeColors } from "./theme.mjs"
 import { buildDashboardRows, buildDashboardViewModel, sessionIDsForFamily } from "./view-model.mjs"
 import { aggregateCosts, buildSessionCostRows, formatTotal } from "./costs.mjs"
-import { cacheTtlTimerEligible, clearDashboardTimer, syncDashboardTimer } from "./dashboard-timers.mjs"
+import { cacheAgentVisible, cacheTtlTimerEligible, clearDashboardTimer, syncDashboardTimer } from "./dashboard-timers.mjs"
 import {
   aggregateUsage,
   buildUsageBreakdown,
@@ -72,7 +72,7 @@ export function Dashboard(props) {
   const [skillsCollapsed, setSkillsCollapsed] = createSignal(true)
   const [sessionUsageCollapsed, setSessionUsageCollapsed] = createSignal(false)
   const [sessionTotalCollapsed, setSessionTotalCollapsed] = createSignal(false)
-  const [cacheCollapsed, setCacheCollapsed] = createSignal(false)
+  const [cacheCollapsed, setCacheCollapsed] = createSignal(true)
   const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(false)
   // shortcut: use 48 columns until the first resize reports the actual row width.
   const [cacheRowWidth, setCacheRowWidth] = createSignal(48)
@@ -144,6 +144,12 @@ export function Dashboard(props) {
     (id) => cacheStatsBySession().get(id)?.lastCall,
   )))
   const [now, setNow] = createSignal(Date.now())
+  const displayedCacheRows = createMemo(() => cacheRows().filter((id) => cacheAgentVisible(
+    viewModel().rowBySessionID.get(id)?.isMain === true,
+    cacheStatsBySession().get(id)?.lastCall?.timestamp,
+    now(),
+    cacheCollapsed(),
+  )))
   const cacheAge = (id) => elapsedSince(cacheStatsBySession().get(id)?.lastCall?.timestamp, now())
   const costs = createMemo(() =>
     aggregateCosts(sessionIDs(), (id) => ownCost(id)),
@@ -159,8 +165,7 @@ export function Dashboard(props) {
       ttlTimer,
       sessionID(),
       cacheTtlTimerEligible(
-        cacheCollapsed(),
-        cacheRows().map((id) => cacheStatsBySession().get(id)?.lastCall?.timestamp).find(Number.isFinite),
+        displayedCacheRows().map((id) => cacheStatsBySession().get(id)?.lastCall?.timestamp).find(Number.isFinite),
       ),
       () => setNow(Date.now()),
       1_000,
@@ -383,59 +388,57 @@ export function Dashboard(props) {
             collapsed={cacheCollapsed()}
             onToggle={() => setCacheCollapsed((collapsed) => !collapsed)}
           />
-          {!cacheCollapsed() ? (
-            <box width="100%" flexDirection="column" paddingLeft={2}>
-              <For each={cacheRows()}>
-                {(id) => {
-                  const row = () => viewModel().rowBySessionID.get(id)
-                  const stats = () => cacheStatsBySession().get(id)
-                  const age = () => cacheAge(id)
-                  const timestamp = () => stats()?.lastCall?.timestamp
-                  const label = () => row()?.isMain ? "◆ Mainagent" : `↳ ${row()?.label ?? id}`
-                  const rate = () => formatPercentage(stats()?.rate)
-                  return (
-                    <box width="100%" flexDirection="column">
-                      {row()?.isMain && subagentIDs().length === 0 ? null : (
-                        <box
-                          width="100%"
-                          flexDirection="row"
-                          onSizeChange={function () { setCacheRowWidth(this.width) }}
+          <box width="100%" flexDirection="column" paddingLeft={2}>
+            <For each={displayedCacheRows()}>
+              {(id) => {
+                const row = () => viewModel().rowBySessionID.get(id)
+                const stats = () => cacheStatsBySession().get(id)
+                const age = () => cacheAge(id)
+                const timestamp = () => stats()?.lastCall?.timestamp
+                const label = () => row()?.isMain ? "◆ Mainagent" : `↳ ${row()?.label ?? id}`
+                const rate = () => formatPercentage(stats()?.rate)
+                return (
+                  <box width="100%" flexDirection="column">
+                    {row()?.isMain && subagentIDs().length === 0 ? null : (
+                      <box
+                        width="100%"
+                        flexDirection="row"
+                        onSizeChange={function () { setCacheRowWidth(this.width) }}
+                      >
+                        <text
+                          flexBasis={0}
+                          flexGrow={1}
+                          flexShrink={1}
+                          minWidth={0}
+                          fg={colors().text.base}
+                          wrapMode="none"
                         >
-                          <text
-                            flexBasis={0}
-                            flexGrow={1}
-                            flexShrink={1}
-                            minWidth={0}
-                            fg={colors().text.base}
-                            wrapMode="none"
-                          >
-                            {truncateAgentTitle(label(), cacheRowWidth() - stringWidth(rate()) - 2)}
-                          </text>
-                          <text wrapMode="none" flexShrink={0}> </text>
-                          <text fg={colors().text.muted} flexShrink={0} wrapMode="none">
-                            {rate()}
-                          </text>
-                        </box>
-                      )}
-                      <box width="100%" flexDirection="row" justifyContent="space-between">
-                        <box flexDirection="row">
-                          <text fg={colors().text.muted}>Last Hit (</text>
-                          <text fg={Number.isFinite(timestamp())
-                            ? colors().cacheTTL[cacheTtlStatus(age())]
-                            : colors().text.muted}>●</text>
-                          <text fg={colors().text.muted}> {formatElapsed(age())})</text>
-                        </box>
-                        <box flexDirection="row">
-                          <text fg={colors().text.muted}>{formatPercentageChange(stats()?.lastCall?.change)} </text>
-                          <text fg={colors().text.muted}>{formatPercentage(stats()?.lastCall?.rate)}</text>
-                        </box>
+                          {truncateAgentTitle(label(), cacheRowWidth() - stringWidth(rate()) - 2)}
+                        </text>
+                        <text wrapMode="none" flexShrink={0}> </text>
+                        <text fg={colors().text.muted} flexShrink={0} wrapMode="none">
+                          {rate()}
+                        </text>
+                      </box>
+                    )}
+                    <box width="100%" flexDirection="row" justifyContent="space-between">
+                      <box flexDirection="row">
+                        <text fg={colors().text.muted}>Last Hit (</text>
+                        <text fg={Number.isFinite(timestamp())
+                          ? colors().cacheTTL[cacheTtlStatus(age())]
+                          : colors().text.muted}>●</text>
+                        <text fg={colors().text.muted}> {formatElapsed(age())})</text>
+                      </box>
+                      <box flexDirection="row">
+                        <text fg={colors().text.muted}>{formatPercentageChange(stats()?.lastCall?.change)} </text>
+                        <text fg={colors().text.muted}>{formatPercentage(stats()?.lastCall?.rate)}</text>
                       </box>
                     </box>
-                  )
-                }}
-              </For>
-            </box>
-          ) : null}
+                  </box>
+                )
+              }}
+            </For>
+          </box>
         </box>
       ) : null}
       {hasCache() ? <text> </text> : null}

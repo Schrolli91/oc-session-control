@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import { createSignal } from "solid-js/dist/solid.js"
 import ts from "typescript"
 import {
+  cacheAgentVisible,
   cacheTtlTimerEligible,
   clearDashboardTimer,
   syncDashboardTimer,
@@ -519,6 +520,20 @@ test("cleans earlier listeners when event registration fails", () => {
   assert.equal(handlers.size, 0)
 })
 
+test("keeps the main cache block and filters stale subagents only while collapsed", () => {
+  const now = 1_000_000
+  const fresh = now - (5 * 60_000) + 1
+  const stale = now - (5 * 60_000)
+
+  assert.equal(cacheAgentVisible(true, undefined, now, true), true)
+  assert.equal(cacheAgentVisible(true, stale, now, true), true)
+  assert.equal(cacheAgentVisible(false, fresh, now, true), true)
+  assert.equal(cacheAgentVisible(false, stale, now, true), false)
+  assert.equal(cacheAgentVisible(false, undefined, now, true), false)
+  assert.equal(cacheAgentVisible(false, stale, now, false), true)
+  assert.equal(cacheAgentVisible(false, undefined, now, false), true)
+})
+
 test("scopes dashboard timers to eligible data and cleans them on scope changes", (t) => {
   const active = new Map()
   let nextHandle = 0
@@ -529,10 +544,9 @@ test("scopes dashboard timers to eligible data and cleans them on scope changes"
   })
   t.mock.method(globalThis, "clearInterval", (handle) => active.delete(handle))
 
-  assert.equal(cacheTtlTimerEligible(true, Date.now()), false)
-  assert.equal(cacheTtlTimerEligible(false, undefined), false)
-  assert.equal(cacheTtlTimerEligible(false, Number.NaN), false)
-  assert.equal(cacheTtlTimerEligible(false, Date.now()), true)
+  assert.equal(cacheTtlTimerEligible(undefined), false)
+  assert.equal(cacheTtlTimerEligible(Number.NaN), false)
+  assert.equal(cacheTtlTimerEligible(Date.now()), true)
 
   let timer
   timer = syncDashboardTimer(timer, "session-1", false, () => {}, 1_000)
