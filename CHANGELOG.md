@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/Schrolli91/oc-session-control/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Features
+
+* **dashboard:** show Go window progress marker ([#75](https://github.com/Schrolli91/oc-session-control/issues/75)) ([ff8c10b](https://github.com/Schrolli91/oc-session-control/commit/ff8c10b7dea00444ea77f5b8cdd84810a845bb7d))
+
+
+### Bug Fixes
+
+* **dashboard:** harden runtime cache, refresh scope, and verification ([#77](https://github.com/Schrolli91/oc-session-control/issues/77)) ([0a2adff](https://github.com/Schrolli91/oc-session-control/commit/0a2adff71be51dddd1dbd7da61debdec7e93abc6))
+* **dashboard:** stabilize finished subagent order ([#78](https://github.com/Schrolli91/oc-session-control/issues/78)) ([ec5d213](https://github.com/Schrolli91/oc-session-control/commit/ec5d2137e2ffad11ff43c494e37cbaa6e4091bbf))
+
 ## [0.7.0](https://github.com/Schrolli91/oc-session-control/compare/v0.6.1...v0.7.0) (2026-12-14)
 
 
