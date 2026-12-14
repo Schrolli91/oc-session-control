@@ -3,8 +3,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup } from "solid-js
 import { TextAttributes } from "@opentui/core"
 import {
   AgentEntry,
+  BarLegend,
   clickOnRelease,
   CollapsibleHeader,
+  LimitMeterRow,
   SectionDivider,
   TokenUsageBar,
   UsageStat,
@@ -36,6 +38,7 @@ import {
   formatTokenTotalWithUnit,
   sessionCacheStats,
 } from "./usage.mjs"
+import { goLimitRows } from "./usage-limits.mjs"
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const locationKey = (value) => JSON.stringify([value.directory, value.workspaceID])
@@ -70,6 +73,7 @@ export function Dashboard(props) {
   const [sessionUsageCollapsed, setSessionUsageCollapsed] = createSignal(false)
   const [sessionTotalCollapsed, setSessionTotalCollapsed] = createSignal(false)
   const [cacheCollapsed, setCacheCollapsed] = createSignal(false)
+  const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(false)
   // shortcut: use 48 columns until the first resize reports the actual row width.
   const [cacheRowWidth, setCacheRowWidth] = createSignal(48)
   const displayedSkills = createMemo(() =>
@@ -187,6 +191,35 @@ export function Dashboard(props) {
     const id = sessionID()
     if (id) void refreshFamily(id).catch(() => {})
   })
+  // Abo-Grenzen gelten pro Workspace, nicht pro Session: der Request kennt nur
+  // ein Verzeichnis, also steuert das Verzeichnis der angezeigten Session den Poll.
+  const [goLimits, setGoLimits] = createSignal()
+  const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
+  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits()))
+  // Gemeinsame Breite der Prozent-Spalte: alle drei Meter bleiben gleich lang.
+  const goLimitTextWidth = createMemo(() =>
+    goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
+  )
+  createEffect(() => {
+    const directory = goLimitDirectory()
+    // `client.usage` ist der veraltete Alias; aktuell ist `client.experimental.usage`.
+    // Der Fallback deckt Hosts ab, die den alten Pfad noch nicht abgeloest haben.
+    const usage = context.client?.experimental?.usage ?? context.client?.usage
+    // Der Effect läuft nur beim Wechsel des Verzeichnisses: Werte der vorherigen
+    // Location dürfen nicht als aktuelle angezeigt werden.
+    setGoLimits(undefined)
+    if (!directory || typeof usage?.limits !== "function") return
+    const load = async () => {
+      const response = await usage.limits({ location: { directory } })
+      // Eine verspätete Antwort einer anderen Location darf die Anzeige nicht überschreiben.
+      if (goLimitDirectory() !== directory) return
+      setGoLimits(response?.data?.go)
+    }
+    // Fehler lassen den letzten guten Payload stehen, statt den Block zu leeren.
+    void load().catch(() => {})
+    const timer = setInterval(() => { void load().catch(() => {}) }, 60_000)
+    onCleanup(() => clearInterval(timer))
+  })
 
   const openModelDetails = (model, modelRef, id) => {
     const provider = providersForSession(id).find((entry) => entry.id === modelRef.providerID)
@@ -222,6 +255,39 @@ export function Dashboard(props) {
           </box>
           <text> </text>
         </>
+      ) : null}
+      {goLimitMeterRows().length > 0 ? (
+        <box width="100%" flexDirection="column">
+          <CollapsibleHeader
+            colors={colors}
+            label="OpenCode Abo"
+            collapsed={goLimitsCollapsed()}
+            onToggle={() => setGoLimitsCollapsed((collapsed) => !collapsed)}
+          />
+          {!goLimitsCollapsed() ? (
+            <>
+              <For each={goLimitMeterRows()}>
+                {(row) => <LimitMeterRow
+                  colors={colors}
+                  label={row.label}
+                  percent={row.percent}
+                  limited={row.limited}
+                  text={row.text}
+                  textWidth={goLimitTextWidth()}
+                />}
+              </For>
+              {/* 2 Zellen Label + 1 Zelle Abstand: die Quadrate beginnen an der Meter-Spalte. */}
+              <box width="100%" paddingLeft={3}>
+                <BarLegend items={[
+                  { color: colors().contextFill.green, label: "<75%" },
+                  { color: colors().contextFill.yellow, label: "<90%" },
+                  { color: colors().contextFill.red, label: "≥90%" },
+                ]} colors={colors} />
+              </box>
+              <text> </text>
+            </>
+          ) : null}
+        </box>
       ) : null}
       <SectionDivider colors={colors} label="Session Overview" />
       <CollapsibleHeader

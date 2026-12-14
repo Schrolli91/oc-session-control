@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { TextAttributes } from "@opentui/core"
 import { testRender } from "@opentui/solid"
+import { createSignal } from "solid-js"
 
 // Rendert die echte Dashboard-Komponente headless (@opentui/core/testing) und
 // prüft den sichtbaren Sidebar-Frame. Benötigt Node >= 26.4 mit
@@ -21,12 +22,15 @@ const models = [{
 const makeContext = (session, messages, subagents = [], skills = [], actions = {}) => {
   const sessions = new Map([["main", session], ...subagents.map(({ session }) => [session.id, session])])
   const messagesBySession = new Map([["main", messages], ...subagents.map(({ session, messages }) => [session.id, messages])])
+  // Ohne Go-Payload liefert der Fake `data: null`, damit alle bestehenden
+  // Tests weiterhin ohne den Abo-Block rendern.
+  const limits = actions.limits ?? (async ({ location: target }) => ({ location: target, data: actions.goLimits ?? null }))
   return {
     theme: {},
     themeMode: "dark",
     data: {
       session: {
-        get: (id) => sessions.get(id),
+        get: (id) => (id === "main" && actions.sessionSignal ? actions.sessionSignal() : sessions.get(id)),
         sync: actions.sessionSync ?? (async () => {}),
         status: () => "idle",
         permission: { list: () => [] },
@@ -43,6 +47,12 @@ const makeContext = (session, messages, subagents = [], skills = [], actions = {
     ui: {
       router: { navigate: actions.navigate ?? (() => {}) },
       dialog: { alert: actions.alert ?? (async () => {}) },
+    },
+    // Der aktuelle Client-Pfad ist `experimental.usage`; der Alias `usage`
+    // existiert wie im echten Client weiterhin.
+    client: {
+      experimental: { usage: { limits } },
+      usage: { limits },
     },
   }
 }
@@ -146,6 +156,145 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.doesNotMatch(frame, /TTL:/)
     assert.match(frame, /Claude Sonnet 4\.5/)
     assert.match(frame, /Context: 250\.1%\s+500\.1k \/ 200K tok/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("renders the OpenCode Abo block above the session usage when Go is available", async (t) => {
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: {
+      go: {
+        rolling: { percent: 12.4, limited: false, resetsAt: 1 },
+        weekly: { percent: 74.9, limited: false, resetsAt: 2 },
+        monthly: { percent: 95, limited: false, resetsAt: 3 },
+      },
+    },
+  })
+  if (!setup) return
+  try {
+    // Der Limit-Fetch läuft asynchron im Effect; ein weiterer Tick rendert ihn.
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /OpenCode Abo/)
+    assert.ok(frame.indexOf("OpenCode Abo") < frame.indexOf("Session usage"))
+    assert.ok(frame.indexOf("OpenCode Abo") < frame.indexOf("Session Overview"))
+    const meterLabels = frame.split("\n")
+      .filter((line) => /^(?:5h|We|Mo) /u.test(line))
+      .map((line) => line.slice(0, 2))
+    assert.deepEqual(meterLabels, ["5h", "We", "Mo"])
+    assert.match(frame, /12\.4%/)
+    assert.match(frame, /74\.9%/)
+    // Ganze Prozente ohne Nachkommastelle.
+    assert.match(frame, /95%/)
+    assert.doesNotMatch(frame, /95\.0%/)
+    // Gemeinsame Prozent-Spalte: alle drei Meter enden in derselben Spalte.
+    const meterEnds = frame.split("\n")
+      .filter((line) => /^(?:5h|We|Mo) /u.test(line))
+      .map((line) => line.lastIndexOf("━") + 1)
+    assert.equal(meterEnds.length, 3)
+    assert.equal(new Set(meterEnds).size, 1)
+    // Die Spalte ist nur so breit wie der breiteste Wert ("12.4%", 5 Zellen) und
+    // nicht mehr fest 6 Zellen: der Meter bekommt die frei werdende Zelle.
+    assert.equal(meterEnds[0], frame.split("\n")[0].length - "12.4%".length - 1)
+    assert.match(frame, /■ <75%/)
+    assert.match(frame, /■ <90%/)
+    assert.match(frame, /■ ≥90%/)
+    // Die Legenden-Quadrate beginnen an der Meter-Spalte (2 Zellen Label + 1 Zelle Abstand).
+    assert.match(frame, /^ {3}■ <75%/m)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("hides the OpenCode Abo block without a Go subscription", async (t) => {
+  const setup = await renderDashboard(healthySession, [assistantMessage], t)
+  if (!setup) return
+  try {
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /Session usage/)
+    assert.doesNotMatch(frame, /OpenCode Abo/)
+    assert.doesNotMatch(frame, /■ <75%/)
+    assert.doesNotMatch(frame, /^5h /m)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("clears the OpenCode Abo block when the session moves to another location", async (t) => {
+  const [session, setSession] = createSignal(healthySession)
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    sessionSignal: session,
+    // Die neue Location antwortet nie: die Werte der alten dürfen trotzdem nicht stehen bleiben.
+    limits: async ({ location: target }) => target.directory === location.directory
+      ? {
+        location: target,
+        data: { go: {
+          rolling: { percent: 11, limited: false, resetsAt: 1 },
+          weekly: { percent: 4, limited: false, resetsAt: 2 },
+          monthly: { percent: 2, limited: false, resetsAt: 3 },
+        } },
+      }
+      : new Promise(() => {}),
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    assert.match(setup.captureCharFrame(), /OpenCode Abo/)
+
+    setSession({ ...healthySession, location: { directory: "/tmp/other", workspaceID: "ws2" } })
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /Session usage/)
+    assert.doesNotMatch(frame, /OpenCode Abo/)
+    assert.doesNotMatch(frame, /■ <75%/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("collapses and reopens the OpenCode Abo block from its heading", async (t) => {
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: {
+      go: {
+        rolling: { percent: 11, limited: false, resetsAt: 1 },
+        weekly: { percent: 4, limited: false, resetsAt: 2 },
+        monthly: { percent: 2, limited: false, resetsAt: 3 },
+      },
+    },
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const expanded = setup.captureCharFrame()
+    assert.match(expanded, /OpenCode Abo/)
+    assert.match(expanded, /^5h /m)
+    assert.match(expanded, /■ <75%/)
+
+    const headingY = expanded.split("\n").findIndex((line) => line.includes("OpenCode Abo"))
+    assert.notEqual(headingY, -1)
+    await setup.mockMouse.click(3, headingY)
+    await setup.renderOnce()
+    await setup.flush()
+    const collapsed = setup.captureCharFrame()
+    assert.match(collapsed, /OpenCode Abo/)
+    assert.doesNotMatch(collapsed, /^5h /m)
+    assert.doesNotMatch(collapsed, /■ <75%/)
+
+    await setup.mockMouse.click(3, headingY)
+    await setup.renderOnce()
+    await setup.flush()
+    const reopened = setup.captureCharFrame()
+    assert.match(reopened, /^5h /m)
+    assert.match(reopened, /■ <75%/)
   } finally {
     await setup.dispose()
   }
@@ -307,8 +456,10 @@ test("renders an unavailable Last Hit age and advances valid ages live", async (
   }
 })
 
-test("truncates agent, cache, and skill labels without splitting emoji sequences", async (t) => {
-  const label = `${"👩‍💻".repeat(30)}xy`
+test("truncates agent, cache, and skill labels to the available width", async (t) => {
+  // ASCII keeps terminal-cell widths deterministic; grapheme safety is covered
+  // in src/agents.test.mjs, so this render test only checks all three call sites.
+  const label = "agent-cache-and-skill-label-".repeat(4)
   const child = {
     session: {
       id: "child",
@@ -334,7 +485,7 @@ test("truncates agent, cache, and skill labels without splitting emoji sequences
   if (!setup) return
   try {
     const frame = setup.captureCharFrame()
-    assert.ok((frame.match(/👩‍💻[^…\n]*…/g) ?? []).length >= 3, frame)
+    assert.equal((frame.match(/agent-cache-and-skill-label-[^\n…]*…/g) ?? []).length, 3, frame)
   } finally {
     await setup.dispose()
   }
