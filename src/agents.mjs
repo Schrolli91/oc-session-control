@@ -21,13 +21,34 @@ export function buildAgentRows(sessionIDs, getSession, getCost) {
   })
 }
 
-export function sortSubagentsByActivity(rows) {
-  const priority = { question: 0, working: 1, error: 2, complete: 3, aborted: 4, idle: 5 }
-  return [...rows].sort((a, b) => (priority[a?.status] ?? 6) - (priority[b?.status] ?? 6))
+const activeSubagentRank = { question: 0, working: 1 }
+
+// Active subagents lead, then observed finishes newest-first, then rows whose
+// finish time is unknown in family order. Rows without a known status sink last.
+export function sortSubagentsByActivity(rows, finishIndex) {
+  const finishIndexOf = (row) => finishIndex?.get?.(row?.sessionID)
+  return [...rows].sort((a, b) => {
+    const rankA = activeSubagentRank[a?.status]
+    const rankB = activeSubagentRank[b?.status]
+    if (rankA !== undefined || rankB !== undefined) {
+      if (rankA === undefined) return 1
+      if (rankB === undefined) return -1
+      return rankA - rankB
+    }
+    const indexA = finishIndexOf(a)
+    const indexB = finishIndexOf(b)
+    if (indexA !== undefined && indexB !== undefined) return indexB - indexA
+    if (indexA !== undefined) return -1
+    if (indexB !== undefined) return 1
+    const knownA = typeof a?.status === "string"
+    const knownB = typeof b?.status === "string"
+    if (knownA !== knownB) return knownA ? -1 : 1
+    return 0
+  })
 }
 
-export function sortSubagentSessionIDs(rows) {
-  return sortSubagentsByActivity(rows).map((row) => row.sessionID)
+export function sortSubagentSessionIDs(rows, finishIndex) {
+  return sortSubagentsByActivity(rows, finishIndex).map((row) => row.sessionID)
 }
 
 export function truncateAgentTitle(title, width) {

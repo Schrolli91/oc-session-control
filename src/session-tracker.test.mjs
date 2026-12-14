@@ -264,6 +264,32 @@ test("execution lifecycle events refresh sessions without reloading or backfilli
   tracker.dispose()
 })
 
+test("records finish recency in execution-result order and moves a repeated finish to the newest position", () => {
+  const { context, handlers } = makeContext()
+  const tracker = createSessionTracker(context, context.location)
+  const finish = (name, sessionID) => handlers.get(`session.execution.${name}`)({ data: { sessionID } })
+
+  finish("started", "first")
+  assert.deepEqual([...tracker.executionResults()], [])
+  finish("succeeded", "first")
+  assert.deepEqual([...tracker.executionResults()], [["first", "success"]])
+
+  finish("started", "second")
+  finish("failed", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+
+  // A repeated finish without a fresh start becomes the newest finish.
+  finish("succeeded", "first")
+  assert.deepEqual([...tracker.executionResults().keys()], ["second", "first"])
+
+  // A fresh start removes the result; the next finish re-adds it at the end.
+  finish("started", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first"])
+  finish("interrupted", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+  tracker.dispose()
+})
+
 test("execution events load messages when the session has no loaded history", async () => {
   const { context, handlers, calls } = makeContext()
   const tracker = createSessionTracker(context, context.location)
@@ -514,6 +540,24 @@ test("prunes execution state for sessions no longer in the active family", () =>
   assert.equal(tracker.executionResults().has("stale"), false)
   handlers.get("session.execution.started")({ data: { sessionID: "stale" } })
   assert.deepEqual([...tracker.executingSessionIDs()], ["live"])
+  tracker.dispose()
+})
+
+test("keeps retained execution-result order when pruning a family", () => {
+  const { context, handlers } = makeContext()
+  let family = ["first", "stale", "second"]
+  context.data.session.family = () => family
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+
+  for (const sessionID of family) {
+    handlers.get("session.execution.succeeded")({ data: { sessionID } })
+  }
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "stale", "second"])
+
+  family = ["first", "second"]
+  tracker.sessionFamily("main")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
   tracker.dispose()
 })
 

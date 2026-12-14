@@ -91,8 +91,8 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
       openReleases,
       location,
       sessionFamily: () => subagents.map(({ session: child }) => child.id),
-      executingSessionIDs: () => new Set(),
-      executionResults: () => new Map(),
+      executingSessionIDs: options.executingSessionIDs ?? (() => new Set()),
+      executionResults: options.executionResults ?? (() => new Map()),
       refreshSession: options.refreshSession ?? (async () => {}),
       insertSkill: () => {},
       sessionID: "main",
@@ -812,6 +812,53 @@ test("truncates agent, cache, and skill labels to the available width", async (t
   try {
     const frame = setup.captureCharFrame()
     assert.equal((frame.match(/agent-cache-and-skill-label-[^\n…]*…/g) ?? []).length, 3, frame)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("keeps the running subagent above finished rows ordered by finish recency", async (t) => {
+  const children = [
+    { session: { ...healthySession, id: "finished-old", title: "finished-old", cost: 0 }, messages: [] },
+    { session: { ...healthySession, id: "running-child", title: "running-child", cost: 0 }, messages: [] },
+    { session: { ...healthySession, id: "finished-new", title: "finished-new", cost: 0 }, messages: [] },
+  ]
+  const [results, setResults] = createSignal(new Map([
+    ["finished-old", "success"],
+    ["finished-new", "success"],
+  ]))
+  const setup = await renderDashboard(healthySession, [assistantMessage], t, children, Promise.resolve(null), () => {}, {
+    executingSessionIDs: () => new Set(["running-child"]),
+    executionResults: results,
+  })
+  if (!setup) return
+  try {
+    const titles = ["running-child", "finished-new", "finished-old"]
+    const frame = () => setup.captureCharFrame().split("\n")
+    // The title+cost pair keeps headings such as "↳ Subagents: $0.0000" out;
+    // only AgentEntry rows carry both.
+    const rowOrder = () => frame()
+      .map((line) => titles.find((title) => line.includes(title) && line.includes("$0.0000")))
+      .filter(Boolean)
+    const lineOf = (needle) => frame().findIndex(
+      (line) => line.includes(needle) && line.includes("$0.0000"),
+    )
+
+    assert.deepEqual(rowOrder(), ["running-child", "finished-new", "finished-old"])
+    const mainY = frame().findIndex((line) => line.includes("main") && line.includes("$1.2345"))
+    assert.ok(mainY >= 0 && mainY < lineOf("running-child"), "the main session stays first")
+
+    // Changing a finished result value must not reorder the rows.
+    setResults(new Map([
+      ["finished-old", "error"],
+      ["finished-new", "aborted"],
+    ]))
+    await setup.renderOnce()
+    await setup.flush()
+    assert.deepEqual(rowOrder(), ["running-child", "finished-new", "finished-old"])
+    // Proves the change reached the rows instead of only re-asserting a stale frame.
+    assert.match(frame()[lineOf("finished-old")], /×/)
+    assert.match(frame()[lineOf("finished-new")], /●/)
   } finally {
     await setup.dispose()
   }
