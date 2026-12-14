@@ -16,4 +16,4 @@
 ## 3. Documentation and full checks
 
 - [x] 3.1 Update `README.md` to state that the Cache section starts collapsed, always shows the main agent, shows subagents with a cache hit younger than five minutes, and reveals all subagents when expanded.
-- [ ] 3.2 Run `npm run build`, then `node --conditions=browser --experimental-ffi --test "src/**/*.test.mjs"`, then `npm run check`, and verify all pass.
+- [x] 3.2 Run `npm run build`, then `node --conditions=browser --experimental-ffi --test "src/**/*.test.mjs"`, then `npm run check`, and verify all pass.
