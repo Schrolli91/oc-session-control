@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.1](https://github.com/Schrolli91/oc-session-control/compare/v0.6.0...v0.6.1) (2026-12-14)
+
+
+### Miscellaneous
+
+* **deps-dev:** bump @opentui/core from 0.8.4 to 0.9.17 ([#65](https://github.com/Schrolli91/oc-session-control/issues/65)) ([8d8a8e8](https://github.com/Schrolli91/oc-session-control/commit/8d8a8e87c22bdfaac521cee86425b94a8f9be821))
+* **deps-dev:** bump @opentui/solid from 0.8.4 to 0.9.17 ([#66](https://github.com/Schrolli91/oc-session-control/issues/66)) ([5350cb9](https://github.com/Schrolli91/oc-session-control/commit/5350cb9f888dd9676b2bfaa3bb217623f27eb0ec))
+* **deps-dev:** bump babel-plugin-module-resolver from 5.0.2 to 5.0.3 ([#62](https://github.com/Schrolli91/oc-session-control/issues/62)) ([94f8641](https://github.com/Schrolli91/oc-session-control/commit/94f864166d5d9e1ec021e66ed809869dce9f2c1a))
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([#68](https://github.com/Schrolli91/oc-session-control/issues/68)) ([be5b675](https://github.com/Schrolli91/oc-session-control/commit/be5b67591e5b0534af5a16dc3eb15e625aee09cc))
+* **deps:** bump cross-spawn and @opencode/plugin ([#67](https://github.com/Schrolli91/oc-session-control/issues/67)) ([0e52f59](https://github.com/Schrolli91/oc-session-control/commit/0e52f59f560420ef5c162a31d93ea0a66d16c770))
+* **deps:** bump string-width from 7.2.0 to 9.0.0 ([#63](https://github.com/Schrolli91/oc-session-control/issues/63)) ([fae1e34](https://github.com/Schrolli91/oc-session-control/commit/fae1e347910586224870bd55db465251810f5bc7))
+
 ## [0.6.0](https://github.com/Schrolli91/oc-session-control/compare/v0.5.1...v0.6.0) (2026-11-24)
 
 
