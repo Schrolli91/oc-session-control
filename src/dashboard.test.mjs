@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { TextAttributes } from "@opentui/core"
 import { testRender } from "@opentui/solid"
+import { jsx } from "@opentui/solid/jsx-runtime"
 import { createSignal } from "solid-js"
 
 // Renders the real Dashboard component headless (@opentui/core/testing) and
@@ -101,6 +102,76 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
     return setup
   } catch (error) {
     t.skip(`OpenTUI FFI unavailable: ${error?.message ?? error}`)
+    return undefined
+  }
+}
+
+const renderSidebar = async (session, messages, t, width = 42, height = 24) => {
+  let Dashboard
+  try {
+    ({ Dashboard } = await import("../dist/dashboard.js"))
+  } catch {
+    t.skip("dist/ fehlt — zuerst `npm run build` ausführen")
+    return undefined
+  }
+  try {
+    // Mirrors the host sidebar: 42 cells wide, plugin content in a scrollbox
+    // viewport with an absolutely positioned one-cell scrollbar and one cell of
+    // reserved inner padding (paddingRight=1).
+    const host = () => jsx("box", {
+      width,
+      height: "100%",
+      paddingTop: 1,
+      paddingBottom: 1,
+      paddingLeft: 2,
+      paddingRight: 2,
+      position: "relative",
+      backgroundColor: "#222222",
+      children: [
+        jsx("box", {
+          flexShrink: 0,
+          paddingRight: 2,
+          paddingBottom: 1,
+          children: jsx("text", { children: "Session title" }),
+        }),
+        jsx("scrollbox", {
+          flexGrow: 1,
+          minHeight: 0,
+          horizontalScrollbarOptions: { visible: false },
+          verticalScrollbarOptions: {
+            position: "absolute",
+            right: 0,
+            top: 0,
+            width: 1,
+            height: "100%",
+            trackOptions: { backgroundColor: "#222222", foregroundColor: "#999999" },
+          },
+          children: jsx("box", {
+            flexShrink: 0,
+            gap: 1,
+            paddingRight: 1,
+            children: jsx(Dashboard, {
+              context: makeContext(session, messages),
+              updateCheck: Promise.resolve(null),
+              openReleases: () => {},
+              location,
+              sessionFamily: () => [],
+              executingSessionIDs: () => new Set(),
+              executionResults: () => new Map(),
+              refreshSession: async () => {},
+              insertSkill: () => {},
+              sessionID: "main",
+            }),
+          }),
+        }),
+      ],
+    })
+    const setup = await testRender(host, { width, height })
+    await setup.renderOnce()
+    await setup.flush()
+    return setup
+  } catch (error) {
+    t.skip(`OpenTUI-FFI nicht verfügbar: ${error?.message ?? error}`)
     return undefined
   }
 }
@@ -206,7 +277,8 @@ test("renders the OpenCode Abo block above the session usage when Go is availabl
     assert.equal(new Set(meterEnds).size, 1)
     // The column is only as wide as the widest value ("12.4%", 5 cells) and
     // no longer fixed at 6 cells: the meter gets the freed cell.
-    assert.equal(meterEnds[0], frame.split("\n")[0].length - "12.4%".length - 1)
+    // The right gutter keeps one cell free before the host scrollbar.
+    assert.equal(meterEnds[0], frame.split("\n")[0].length - "12.4%".length - 2)
     assert.match(frame, /■ <75%/)
     assert.match(frame, /■ <90%/)
     assert.match(frame, /■ ≥90%/)
@@ -355,7 +427,9 @@ test("renders without waiting for the update check and shows the notice when it 
     assert.equal(frame.split("\n")[1].trim(), "")
     assert.match(frame.split("\n")[2], /Session Overview/)
     assert.ok(frame.indexOf("↑ Update available") < frame.indexOf("Session usage"))
-    assert.ok(frame.split("\n")[0].endsWith("1.0.1"))
+    const noticeLine = frame.split("\n")[0]
+    assert.ok(noticeLine.trimEnd().endsWith("1.0.1"))
+    assert.equal(noticeLine.length - noticeLine.trimEnd().length, 1)
     const spans = setup.captureSpans().lines[0].spans
     assert.deepEqual(spans.find((span) => span.text.includes("↑")).fg.toInts().slice(0, 3), [88, 166, 255])
     const updateLabel = spans.find((span) => span.text.includes("Update available"))
@@ -369,6 +443,61 @@ test("renders without waiting for the update check and shows the notice when it 
     assert.equal(releasePageOpened, false)
     await setup.mockMouse.click(2, 0)
     assert.equal(releasePageOpened, true)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("keeps dashboard content clear of the sidebar scrollbar", async (t) => {
+  for (const width of [42, 30]) {
+    const setup = await renderSidebar(healthySession, [assistantMessage], t, width)
+    if (!setup) return
+    try {
+      const lines = setup.captureCharFrame().split("\n")
+      // The host's outer right inset is two cells; its scrollbar overlay is one cell.
+      const outerRightInset = 2
+      const scrollbarColumn = width - outerRightInset - 1
+      const gutterColumn = scrollbarColumn - 1
+      const scrollbar = /[█▀▄]/
+      const barLines = lines.filter((line) => scrollbar.test(line[scrollbarColumn] ?? ""))
+      assert.ok(barLines.length > 0, `host scrollbar is visible at ${width} cells`)
+      for (const [index, line] of lines.entries()) {
+        assert.equal(line[gutterColumn] ?? " ", " ", `gutter column in line ${index} at ${width} cells`)
+      }
+      assert.ok(
+        barLines.some((line) => /\$1\.2345|99\.98%/.test(line.slice(0, gutterColumn))),
+        `content reaches the gutter at ${width} cells`,
+      )
+      const usageBar = lines.find((line) => line.includes("━"))
+      assert.ok(usageBar, `usage bar exists at ${width} cells`)
+      assert.equal(usageBar.lastIndexOf("━"), gutterColumn - 1)
+      const costLine = lines.find((line) => line.includes("$1.2345"))
+      assert.ok(costLine, `cost row exists at ${width} cells`)
+      assert.equal(costLine.lastIndexOf("5"), gutterColumn - 1)
+    } finally {
+      await setup.dispose()
+    }
+  }
+})
+
+test("keeps the gutter when the sidebar does not scroll", async (t) => {
+  const width = 42
+  const setup = await renderSidebar(healthySession, [assistantMessage], t, width, 60)
+  if (!setup) return
+  try {
+    const lines = setup.captureCharFrame().split("\n")
+    const scrollbarColumn = width - 3
+    const gutterColumn = scrollbarColumn - 1
+    assert.ok(
+      lines.every((line) => !/[█▀▄]/.test(line[scrollbarColumn] ?? "")),
+      "host scrollbar is hidden",
+    )
+    for (const [index, line] of lines.entries()) {
+      assert.equal(line[gutterColumn] ?? " ", " ", `gutter column in line ${index} without scrolling`)
+    }
+    const costLine = lines.find((line) => line.includes("$1.2345"))
+    assert.ok(costLine, "cost row exists")
+    assert.equal(costLine[gutterColumn - 1], "5")
   } finally {
     await setup.dispose()
   }
