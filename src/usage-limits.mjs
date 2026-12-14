@@ -13,7 +13,7 @@ export function clampLimitPercent(percent) {
 export function formatLimitPercent(percent) {
   const clamped = clampLimitPercent(percent)
   if (clamped === undefined) return "—"
-  // Ganze Prozente ohne Nachkommastelle ("11%"), Bruchteile mit einer ("74.9%").
+  // Whole percentages without a decimal ("11%"), fractions with one ("74.9%").
   return `${Number.isInteger(clamped) ? clamped : clamped.toFixed(1)}%`
 }
 
@@ -36,8 +36,8 @@ function limitRow(key, meter) {
   }
 }
 
-// Ein unvollstaendiger oder fehlerhafter Payload wird wie ein fehlendes Abo
-// behandelt: keine Zeilen statt erfundener oder halber Werte.
+// An incomplete or malformed payload is treated like a missing subscription:
+// no rows instead of invented or partial values.
 export function goLimitRows(go) {
   if (!go || typeof go !== "object") return []
   const rows = []

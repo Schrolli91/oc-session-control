@@ -72,7 +72,7 @@ test("aggregates token usage and estimated cache savings across the session fami
   })
   assert.equal(usage.saved.known, 2)
   assert.equal(usage.saved.missing, 0)
-  // Fenster > 200k → Context-Tier-Preise (1.8 + 3.6), minus Write-Premium (15/1e6)
+  // Window > 200k → context-tier prices (1.8 + 3.6), minus the write premium (15/1e6)
   const expected = 5.4 - 15 / 1_000_000
   assert.ok(Math.abs(usage.saved.total - expected) < 1e-9)
 })
@@ -429,7 +429,7 @@ test("calculates family and per-session cache hit rates and call changes", () =>
   assert.equal(cacheHitRate(0, 0), undefined)
   assert.equal(cacheHitRate(Number.MAX_VALUE, Number.MAX_VALUE), 50)
   assert.equal(cacheHitRate(3, 1), 25)
-  // Cache-Writes zaehlen als Nicht-Treffer im Nenner
+  // Cache writes count as misses in the denominator
   assert.equal(cacheHitRate(700, 300, 0), 30)
   assert.equal(cacheHitRate(700, 300, 1_000), 15)
   const messages = {

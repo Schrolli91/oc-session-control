@@ -101,7 +101,7 @@ test("formats whole percentages without decimals and fractions with one", () => 
   assert.equal(formatLimitPercent(74.9), "74.9%")
   assert.equal(formatLimitPercent(12.4), "12.4%")
   assert.equal(formatLimitPercent(Number.NaN), "—")
-  // Ganze Werte zeigen keine Nachkommastelle, Bruchteile genau eine.
+  // Whole values show no decimal; fractions show exactly one.
   for (const whole of [0, 7, 11, 95, 100]) assert.doesNotMatch(formatLimitPercent(whole), /\./)
   for (const fractional of [12.4, 74.9, 42.15]) assert.match(formatLimitPercent(fractional), /\.\d%$/)
 })

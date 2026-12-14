@@ -21,8 +21,8 @@ function hasCompletedCompaction(messages) {
 // no longer invalidates the session's estimate. `known` means a priceable number
 // exists for the session; `missing` means that number does not cover the whole
 // lifetime cache-read counter.
-// Context-Tier gewinnt, sobald das genutzte Fenster die Schwelle des Tiers
-// ueberschreitet; ohne gueltige Fenstergroesse oder Tier bleibt der Basistier.
+// The context tier wins once the used window exceeds the tier threshold;
+// without a valid window size or tier, the base tier remains.
 function pricingForContext(model, tokens) {
   const base = getModelBaseCost(model)
   const used = (tokens?.input ?? NaN) +
@@ -67,8 +67,8 @@ function sessionSavings(tokens, messages, sessionModels) {
       !Number.isFinite(cacheRate) || cacheRate < 0
     ) return { known: false, missing: true }
 
-    // Geschriebene Cache-Tokens kosten den Ueberpreis gegenueber Input; er senkt
-    // die Ersparnis. Klemme pro Call auf 0 — nie eine negative Ersparnis.
+    // Written cache tokens cost the premium over input; that reduces the
+    // savings. Clamp each call at 0 — never a negative saving.
     let estimate = (read * (inputRate - cacheRate)) / 1_000_000
     const write = info.tokens?.cache?.write
     if (Number.isFinite(write) && write > 0) {
@@ -237,8 +237,8 @@ export function sessionCacheStats(session, messages) {
 
 export function formatPercentage(value) {
   if (!Number.isFinite(value)) return "—"
-  // 1e-9 kompensiert die Gleitkomma-Unterschreitung von value*100 (z.B. 0.29),
-  // ohne echte Nachkommstellen aufzurunden — abschneiden wie in der Spez gefordert.
+  // 1e-9 compensates for floating-point underflow in value*100 (e.g. 0.29)
+  // without rounding up real decimals — truncate as required by the spec.
   return `${(Math.floor(value * 100 + 1e-9) / 100).toFixed(2)}%`
 }
 
@@ -290,8 +290,8 @@ export function formatTokenTotal(value) {
   return formatTokenCount(value).replace(/k$/, "K").replace(/m$/, "M").replace(/b$/, "B")
 }
 
-// Ohne gueltigen Wert nur der nackte Platzhalter — die Einheit steht nur bei
-// echten Zahlen (Harmonisierung mit dem Skills-Header).
+// Without a valid value, show only the bare placeholder — the unit appears only
+// for real numbers (harmonized with the skills header).
 export function formatTokenTotalWithUnit(value) {
   return Number.isFinite(value) && value >= 0 ? `${formatTokenTotal(value)} tok` : "—"
 }

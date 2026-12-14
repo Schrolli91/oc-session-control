@@ -191,31 +191,31 @@ export function Dashboard(props) {
     const id = sessionID()
     if (id) void refreshFamily(id).catch(() => {})
   })
-  // Abo-Grenzen gelten pro Workspace, nicht pro Session: der Request kennt nur
-  // ein Verzeichnis, also steuert das Verzeichnis der angezeigten Session den Poll.
+  // Go allowances are per workspace, not per session: the request only knows a
+  // directory, so the displayed session's directory drives the poll.
   const [goLimits, setGoLimits] = createSignal()
   const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
   const goLimitMeterRows = createMemo(() => goLimitRows(goLimits()))
-  // Gemeinsame Breite der Prozent-Spalte: alle drei Meter bleiben gleich lang.
+  // Shared width of the percentage column: all three meters stay equally long.
   const goLimitTextWidth = createMemo(() =>
     goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
   )
   createEffect(() => {
     const directory = goLimitDirectory()
-    // `client.usage` ist der veraltete Alias; aktuell ist `client.experimental.usage`.
-    // Der Fallback deckt Hosts ab, die den alten Pfad noch nicht abgeloest haben.
+    // `client.usage` is the deprecated alias; `client.experimental.usage` is current.
+    // The fallback covers hosts that have not migrated off the old path yet.
     const usage = context.client?.experimental?.usage ?? context.client?.usage
-    // Der Effect läuft nur beim Wechsel des Verzeichnisses: Werte der vorherigen
-    // Location dürfen nicht als aktuelle angezeigt werden.
+    // The effect only runs when the directory changes: values from the previous
+    // location must not be shown as current.
     setGoLimits(undefined)
     if (!directory || typeof usage?.limits !== "function") return
     const load = async () => {
       const response = await usage.limits({ location: { directory } })
-      // Eine verspätete Antwort einer anderen Location darf die Anzeige nicht überschreiben.
+      // A late response from another location must not overwrite the display.
       if (goLimitDirectory() !== directory) return
       setGoLimits(response?.data?.go)
     }
-    // Fehler lassen den letzten guten Payload stehen, statt den Block zu leeren.
+    // Errors keep the last good payload instead of clearing the block.
     void load().catch(() => {})
     const timer = setInterval(() => { void load().catch(() => {}) }, 60_000)
     onCleanup(() => clearInterval(timer))
@@ -276,7 +276,7 @@ export function Dashboard(props) {
                   textWidth={goLimitTextWidth()}
                 />}
               </For>
-              {/* 2 Zellen Label + 1 Zelle Abstand: die Quadrate beginnen an der Meter-Spalte. */}
+              {/* 2-cell label + 1-cell gap: the squares start at the meter column. */}
               <box width="100%" paddingLeft={3}>
                 <BarLegend items={[
                   { color: colors().contextFill.green, label: "<75%" },

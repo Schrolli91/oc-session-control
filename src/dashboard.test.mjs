@@ -4,10 +4,10 @@ import { TextAttributes } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { createSignal } from "solid-js"
 
-// Rendert die echte Dashboard-Komponente headless (@opentui/core/testing) und
-// prüft den sichtbaren Sidebar-Frame. Benötigt Node >= 26.4 mit
-// `--experimental-ffi` (siehe test.yml) — ohne FFI oder ohne gebautes dist/
-// wird der Test übersprungen statt fehlerhaft.
+// Renders the real Dashboard component headless (@opentui/core/testing) and
+// checks the visible sidebar frame. Requires Node >= 26.4 with
+// `--experimental-ffi` (see test.yml) — without FFI or a built dist/
+// the test is skipped instead of failing.
 
 const location = { directory: "/tmp/project", workspaceID: "ws1" }
 const modelRef = { providerID: "anthropic", id: "claude-sonnet-4-5" }
@@ -22,8 +22,8 @@ const models = [{
 const makeContext = (session, messages, subagents = [], skills = [], actions = {}) => {
   const sessions = new Map([["main", session], ...subagents.map(({ session }) => [session.id, session])])
   const messagesBySession = new Map([["main", messages], ...subagents.map(({ session, messages }) => [session.id, messages])])
-  // Ohne Go-Payload liefert der Fake `data: null`, damit alle bestehenden
-  // Tests weiterhin ohne den Abo-Block rendern.
+  // Without a Go payload the fake returns `data: null`, so all existing
+  // tests keep rendering without the Abo block.
   const limits = actions.limits ?? (async ({ location: target }) => ({ location: target, data: actions.goLimits ?? null }))
   return {
     theme: {},
@@ -48,8 +48,8 @@ const makeContext = (session, messages, subagents = [], skills = [], actions = {
       router: { navigate: actions.navigate ?? (() => {}) },
       dialog: { alert: actions.alert ?? (async () => {}) },
     },
-    // Der aktuelle Client-Pfad ist `experimental.usage`; der Alias `usage`
-    // existiert wie im echten Client weiterhin.
+    // The current client path is `experimental.usage`; the `usage` alias
+    // still exists as in the real client.
     client: {
       experimental: { usage: { limits } },
       usage: { limits },
@@ -80,7 +80,7 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
   try {
     ({ Dashboard } = await import("../dist/dashboard.js"))
   } catch {
-    t.skip("dist/ fehlt — zuerst `npm run build` ausführen")
+    t.skip("dist/ missing — run `npm run build` first")
     return undefined
   }
   try {
@@ -100,7 +100,7 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
     await setup.flush()
     return setup
   } catch (error) {
-    t.skip(`OpenTUI-FFI nicht verfügbar: ${error?.message ?? error}`)
+    t.skip(`OpenTUI FFI unavailable: ${error?.message ?? error}`)
     return undefined
   }
 }
@@ -115,7 +115,7 @@ test("click handlers ignore drags and non-left clicks", async (t) => {
   try {
     ({ clickOnRelease } = await import("../dist/dashboard-components.js"))
   } catch {
-    t.skip("dist/ fehlt — zuerst `npm run build` ausführen")
+    t.skip("dist/ missing — run `npm run build` first")
     return
   }
   let clicks = 0
@@ -144,7 +144,7 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.match(frame.split("\n")[0], /Session Overview/)
     assert.match(frame.split("\n")[1], /Session usage/)
     assert.match(frame, /\$1\.2345/)
-    // Ohne Subagenten gibt es keine Kostenzeile — der Wert steht nur im Heading.
+    // Without subagents there is no cost row — the value appears only in the heading.
     assert.doesNotMatch(frame, /Mainagent:/)
     assert.match(frame, /Saved \(est\.\):/)
     assert.match(frame, /Session Total\s+1M tok/)
@@ -173,7 +173,7 @@ test("renders the OpenCode Abo block above the session usage when Go is availabl
   })
   if (!setup) return
   try {
-    // Der Limit-Fetch läuft asynchron im Effect; ein weiterer Tick rendert ihn.
+    // The limit fetch runs asynchronously in the effect; one more tick renders it.
     await Promise.resolve()
     await setup.renderOnce()
     await setup.flush()
@@ -187,22 +187,22 @@ test("renders the OpenCode Abo block above the session usage when Go is availabl
     assert.deepEqual(meterLabels, ["5h", "We", "Mo"])
     assert.match(frame, /12\.4%/)
     assert.match(frame, /74\.9%/)
-    // Ganze Prozente ohne Nachkommastelle.
+    // Whole percentages without a decimal.
     assert.match(frame, /95%/)
     assert.doesNotMatch(frame, /95\.0%/)
-    // Gemeinsame Prozent-Spalte: alle drei Meter enden in derselben Spalte.
+    // Shared percentage column: all three meters end in the same column.
     const meterEnds = frame.split("\n")
       .filter((line) => /^(?:5h|We|Mo) /u.test(line))
       .map((line) => line.lastIndexOf("━") + 1)
     assert.equal(meterEnds.length, 3)
     assert.equal(new Set(meterEnds).size, 1)
-    // Die Spalte ist nur so breit wie der breiteste Wert ("12.4%", 5 Zellen) und
-    // nicht mehr fest 6 Zellen: der Meter bekommt die frei werdende Zelle.
+    // The column is only as wide as the widest value ("12.4%", 5 cells) and
+    // no longer fixed at 6 cells: the meter gets the freed cell.
     assert.equal(meterEnds[0], frame.split("\n")[0].length - "12.4%".length - 1)
     assert.match(frame, /■ <75%/)
     assert.match(frame, /■ <90%/)
     assert.match(frame, /■ ≥90%/)
-    // Die Legenden-Quadrate beginnen an der Meter-Spalte (2 Zellen Label + 1 Zelle Abstand).
+    // The legend squares start at the meter column (2-cell label + 1-cell gap).
     assert.match(frame, /^ {3}■ <75%/m)
   } finally {
     await setup.dispose()
@@ -227,7 +227,7 @@ test("clears the OpenCode Abo block when the session moves to another location",
   const [session, setSession] = createSignal(healthySession)
   const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     sessionSignal: session,
-    // Die neue Location antwortet nie: die Werte der alten dürfen trotzdem nicht stehen bleiben.
+    // The new location never responds: the old values still must not remain visible.
     limits: async ({ location: target }) => target.directory === location.directory
       ? {
         location: target,
@@ -554,7 +554,7 @@ test("renders a bare dash instead of '— tok' for an invalid token field", asyn
   if (!setup) return
   try {
     const frame = setup.captureCharFrame()
-    // Die Gruppentotale sind ungültig → Session Total zeigt nur "—".
+    // The group totals are invalid → Session Total shows only "—".
     assert.match(frame, /Session Total\s+—/)
     assert.ok(!frame.includes("— tok"), "kein '— tok'-Platzhalter im Frame")
   } finally {
