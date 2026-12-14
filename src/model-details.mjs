@@ -3,6 +3,8 @@ import { formatTokenTotal } from "./usage.mjs"
 
 export function formatModelDetails(model, modelRef, provider) {
   const details = model ?? {}
+  const ref = modelRef ?? {}
+  const modelID = ref.id ?? "unavailable"
   const inputCapabilities = Array.isArray(details.capabilities?.input)
     ? details.capabilities.input.filter((value) => typeof value === "string")
     : []
@@ -33,9 +35,9 @@ export function formatModelDetails(model, modelRef, provider) {
   }
 
   return [
-    detailRow("Name:", details.name ?? modelRef.id),
-    detailRow("Model:", `${details.modelID ?? modelRef.id} #${modelRef.variant ?? "default"}`),
-    detailRow("Provider:", `${provider?.name ?? modelRef.providerID} · ${modelRef.providerID}`),
+    detailRow("Name:", details.name ?? modelID),
+    detailRow("Model:", `${details.modelID ?? modelID} #${ref.variant ?? "default"}`),
+    detailRow("Provider:", `${provider?.name ?? ref.providerID ?? "unavailable"} · ${ref.providerID ?? "unavailable"}`),
     detailRow(
       "Limits:",
       `↕${formatTokenTotal(details.limit?.context)} ↑${formatTokenTotal(details.limit?.input)} ↓${formatTokenTotal(details.limit?.output)}`,

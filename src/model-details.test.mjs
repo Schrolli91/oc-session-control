@@ -45,3 +45,20 @@ test("omits malformed model capabilities and keeps valid string entries", () => 
   assert.doesNotMatch(malformed, /Capabilities:/)
   assert.match(partial, /Capabilities: +Input text · Output image · Tools/)
 })
+
+test("tolerates malformed cost entries and a missing model reference", () => {
+  const modelRef = { providerID: "provider", id: "model-id" }
+  const malformed = formatModelDetails({
+    cost: [null, undefined, "invalid", { input: 0.1 }],
+  }, modelRef)
+
+  assert.match(malformed, /Input: +\$0\.10\/M/)
+  assert.match(malformed, /Cached input: +unavailable/)
+  assert.match(malformed, /Output: +unavailable/)
+
+  const missing = formatModelDetails(undefined, undefined)
+  assert.match(missing, /Name: +unavailable/)
+  assert.match(missing, /Model: +unavailable #default/)
+  assert.match(missing, /Provider: +unavailable · unavailable/)
+  assert.match(missing, /Input: +unavailable/)
+})

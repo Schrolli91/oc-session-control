@@ -1,9 +1,3 @@
-export function getModelName(modelRef, models) {
-  if (!modelRef) return "unavailable"
-  const model = findModel(modelRef, models)
-  return model?.name ?? modelRef.id
-}
-
 export function findModel(modelRef, models) {
   if (!modelRef || !Array.isArray(models)) return undefined
   return models.find((entry) =>
@@ -13,8 +7,13 @@ export function findModel(modelRef, models) {
 }
 
 export function getModelCostTiers(model) {
-  if (Array.isArray(model?.cost)) return model.cost
-  return model?.cost ? [model.cost] : []
+  // A malformed entry must never reach numeric code: keep only object tiers.
+  if (Array.isArray(model?.cost)) {
+    return model.cost.filter((entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry))
+  }
+  return model?.cost !== null && typeof model?.cost === "object" && !Array.isArray(model?.cost)
+    ? [model.cost]
+    : []
 }
 
 export function getModelBaseCost(model) {

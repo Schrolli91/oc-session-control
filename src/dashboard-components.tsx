@@ -1,7 +1,8 @@
 import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal, For } from "solid-js"
 import { formatLoadedSkillNames } from "./skills.mjs"
-import { contextFillColor, truncateAgentTitle } from "./agents.mjs"
+import { truncateAgentTitle } from "./agents.mjs"
+import { contextFillColor } from "./theme.mjs"
 import { usageBarWidths } from "./usage.mjs"
 import { limitBarColor, limitMeterRuns } from "./usage-limits.mjs"
 
@@ -252,7 +253,7 @@ export function AgentEntry(props) {
           <text fg={colors().text.muted}>Context: unavailable</text>
         )}
       </box>
-      {!row().isMain && row().loadedSkills.length > 0 ? (
+      {!row().isMain && row().loadedSkillOrder.length > 0 ? (
         <box
           width="100%"
           paddingLeft={2}

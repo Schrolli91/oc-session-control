@@ -62,7 +62,6 @@ export function buildDashboardRows({
     return {
       ...row,
       loadedSkillOrder,
-      loadedSkills: loadedSkillOrder,
       skillCatalog,
       modelRef,
       modelInfo,
@@ -97,7 +96,6 @@ export function buildDashboardViewModel(rows, skills = [], loadedSkillIDs = new 
     subagentCount: subagentRows.length,
     skillSummary: {
       loadedCount: countLoadedSkills(safeSkills, loadedSkillIDs),
-      totalCount: safeSkills.length,
       loadedTokens: loadedSkills.length ? sumSkillTokens(loadedSkills) : undefined,
     },
   }

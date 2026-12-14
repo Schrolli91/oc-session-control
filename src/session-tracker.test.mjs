@@ -300,6 +300,110 @@ test("refreshes the root and affected subagent on usage and execution events", a
   tracker.dispose()
 })
 
+test("ignores events outside the displayed agent family", async () => {
+  const { context, handlers, calls } = makeContext()
+  context.data.session.family = (id) => id === "main" ? ["child"] : []
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  for (const [name, data] of [
+    ["session.usage.updated", { sessionID: "other" }],
+    ["session.status", { sessionID: "other" }],
+    ["permission.asked", { sessionID: "other" }],
+    ["form.created", { form: { sessionID: "other" } }],
+  ]) {
+    handlers.get(name)({ data })
+  }
+  await flush()
+
+  assert.equal(calls.size, 0)
+  tracker.dispose()
+})
+
+test("refreshes the displayed root and known parent-child events", async () => {
+  const { context, handlers } = makeContext()
+  context.data.session.family = (id) => id === "main" ? ["child"] : []
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { sessionID: "main" } })
+  await flush()
+  assert.deepEqual(synced, ["main"])
+
+  synced.length = 0
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "child" } })
+  await flush()
+  assert.deepEqual(synced, ["main", "child"])
+  tracker.dispose()
+})
+
+test("refreshes a new subagent named by an event from the displayed root", async () => {
+  const { context, handlers } = makeContext()
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "new-child" } })
+  await flush()
+
+  assert.deepEqual(synced, ["main", "new-child"])
+  tracker.dispose()
+})
+
+test("refreshes the displayed subagent without its out-of-family parent", async () => {
+  const { context, handlers } = makeContext()
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("child-1")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "child-1" } })
+  await flush()
+
+  assert.deepEqual(synced, ["child-1"])
+  tracker.dispose()
+})
+
+test("moves the active-family guard when the displayed session changes", async () => {
+  const { context, handlers } = makeContext()
+  const families = { main: ["child"], next: ["next-child"] }
+  context.data.session.family = (id) => families[id]
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  tracker.sessionFamily("next")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { sessionID: "main" } })
+  await flush()
+  assert.deepEqual(synced, [])
+
+  handlers.get("session.usage.updated")({ data: { parentID: "next", sessionID: "next-child" } })
+  await flush()
+  assert.deepEqual(synced, ["next", "next-child"])
+  tracker.dispose()
+})
+
 test("chains a history-changing refresh behind a lighter one that is running", async () => {
   const { context, calls, count } = makeContext()
   context.data.session.message.list = () => [{}]

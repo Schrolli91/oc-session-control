@@ -19,7 +19,7 @@ import {
   skillsForDisplay,
   sortSkillsByLoadOrder,
 } from "./skills.mjs"
-import { getSessionLocation, truncateAgentTitle } from "./agents.mjs"
+import { getSessionLocation, locationKey, truncateAgentTitle } from "./agents.mjs"
 import { getThemeColors } from "./theme.mjs"
 import { buildDashboardRows, buildDashboardViewModel, sessionIDsForFamily } from "./view-model.mjs"
 import { aggregateCosts, buildSessionCostRows, formatTotal } from "./costs.mjs"
@@ -27,8 +27,8 @@ import { cacheAgentVisible, cacheTtlTimerEligible, clearDashboardTimer, syncDash
 import {
   aggregateUsage,
   buildUsageBreakdown,
-  cacheHitRate,
   cacheTtlStatus,
+  completeCacheHitRate,
   elapsedSince,
   formatElapsed,
   formatPercentage,
@@ -38,10 +38,9 @@ import {
   formatTokenTotalWithUnit,
   sessionCacheStats,
 } from "./usage.mjs"
-import { goLimitRows } from "./usage-limits.mjs"
+import { goLimitRows, resolveUsageLimitsClient } from "./usage-limits.mjs"
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-const locationKey = (value) => JSON.stringify([value.directory, value.workspaceID])
 
 export function Dashboard(props) {
   const { context, location, sessionFamily, executingSessionIDs, executionResults, refreshSession, insertSkill } = props
@@ -208,14 +207,14 @@ export function Dashboard(props) {
   createEffect(() => {
     const directory = goLimitDirectory()
     // `client.usage` is the deprecated alias; `client.experimental.usage` is current.
-    // The fallback covers hosts that have not migrated off the old path yet.
-    const usage = context.client?.experimental?.usage ?? context.client?.usage
+    // The resolver covers hosts that have not migrated off the old path yet.
+    const client = resolveUsageLimitsClient(context.client)
     // The effect only runs when the directory changes: values from the previous
     // location must not be shown as current.
     setGoLimits(undefined)
-    if (!directory || typeof usage?.limits !== "function") return
+    if (!directory || !client) return
     const load = async () => {
-      const response = await usage.limits({ location: { directory } })
+      const response = await client.limits({ location: { directory } })
       // A late response from another location must not overwrite the display.
       if (goLimitDirectory() !== directory) return
       setGoLimits(response?.data?.go)
@@ -231,7 +230,7 @@ export function Dashboard(props) {
     void context.ui.dialog.alert({
       title: "Model information",
       message: formatModelDetails(model, modelRef, provider),
-    })
+    }).catch(() => {})
   }
 
   return (
@@ -385,7 +384,7 @@ export function Dashboard(props) {
           <CollapsibleHeader
             colors={colors}
             label="Cache"
-            summary={formatPercentage(cacheHitRate(usage()?.input, usage()?.cacheRead, usage()?.cacheWrite))}
+            summary={formatPercentage(completeCacheHitRate(usage()?.input, usage()?.cacheRead, usage()?.cacheWrite))}
             collapsed={cacheCollapsed()}
             onToggle={() => setCacheCollapsed((collapsed) => !collapsed)}
           />
