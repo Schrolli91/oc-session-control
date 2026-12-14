@@ -233,6 +233,8 @@ export function Dashboard(props) {
     <box
       width="100%"
       flexDirection="column"
+      // Keep one blank cell between the content and the host's overlaid sidebar scrollbar.
+      paddingRight={1}
     >
       {updateAvailable() ? (
         <>
