@@ -241,12 +241,15 @@ test("renders the session usage, totals, and cache sections", async (t) => {
 })
 
 test("renders the OpenCode Abo block above the session usage when Go is available", async (t) => {
+  const now = Date.now()
   const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     goLimits: {
       go: {
-        rolling: { percent: 12.4, limited: false, resetsAt: 1 },
-        weekly: { percent: 74.9, limited: false, resetsAt: 2 },
-        monthly: { percent: 95, limited: false, resetsAt: 3 },
+        // Half of the five-hour window and half of a week are gone, so both
+        // markers sit mid-meter; the monthly reset is two weeks out.
+        rolling: { percent: 12.4, limited: false, resetsAt: now + 2.5 * 3_600_000 },
+        weekly: { percent: 74.9, limited: false, resetsAt: now + 3.5 * 86_400_000 },
+        monthly: { percent: 95, limited: false, resetsAt: now + 15 * 86_400_000 },
       },
     },
   })
@@ -284,6 +287,65 @@ test("renders the OpenCode Abo block above the session usage when Go is availabl
     assert.match(frame, /■ ≥90%/)
     // The legend squares start at the meter column (2-cell label + 1-cell gap).
     assert.match(frame, /^ {3}■ <75%/m)
+    // One progress marker per meter row, placed at the elapsed fraction: half
+    // of a 5h window with 2.5h left and half of a week with 3.5 days left.
+    const lines = frame.split("\n")
+    const meterLines = lines.filter((line) => /^(?:5h|We|Mo) /u.test(line))
+    assert.equal(meterLines.length, 3)
+    for (const line of meterLines) assert.equal((line.match(/•/gu) ?? []).length, 1)
+    const meterWidth = meterLines[0].lastIndexOf("━") + 1 - 3
+    const markerColumn = (elapsed) => 3 + Math.round(((meterWidth - 1) * elapsed) / 100)
+    assert.equal(meterLines[0].indexOf("•"), markerColumn(50))
+    assert.equal(meterLines[1].indexOf("•"), markerColumn(50))
+    // The block keeps its heading, three meter rows, and the legend — no extra line.
+    const headingRow = lines.findIndex((line) => line.includes("OpenCode Abo"))
+    const legendRow = lines.findIndex((line) => line.includes("■ <75%"))
+    assert.equal(legendRow - headingRow, 4)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("recolors the Go meter when the theme changes", async (t) => {
+  let LimitMeter
+  try {
+    ({ LimitMeter } = await import("../dist/dashboard-components.js"))
+  } catch {
+    t.skip("dist/ missing — run `npm run build` first")
+    return
+  }
+  const [light, setLight] = createSignal(false)
+  const colors = () => {
+    const text = light()
+      ? { base: "#000000", muted: "#111111", faint: "#222222" }
+      : { base: "#ffffff", muted: "#888888", faint: "#777777" }
+    return { text, contextFill: { green: "#00ff00", yellow: "#ffff00", red: "#ff0000" } }
+  }
+  let setup
+  try {
+    setup = await testRender(() => LimitMeter({
+      percent: 10,
+      elapsed: 50,
+      limited: false,
+      colors,
+    }), { width: 20, height: 1 })
+    await setup.renderOnce()
+    await setup.flush()
+  } catch (error) {
+    t.skip(`OpenTUI FFI unavailable: ${error?.message ?? error}`)
+    return
+  }
+  try {
+    const marker = () => setup.captureSpans().lines[0].spans.find((span) => span.text.includes("•"))
+    const before = marker()?.fg.toInts()
+    assert.ok(before, "the meter shows its progress marker")
+    setLight(true)
+    await setup.renderOnce()
+    await setup.flush()
+    // The runs keep their widths, so only a reactive color binding repaints them.
+    const after = marker()?.fg.toInts()
+    assert.ok(after, "the meter still shows its progress marker")
+    assert.notDeepEqual(after, before)
   } finally {
     await setup.dispose()
   }

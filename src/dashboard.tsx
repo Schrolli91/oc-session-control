@@ -200,7 +200,7 @@ export function Dashboard(props) {
   // directory, so the displayed session's directory drives the poll.
   const [goLimits, setGoLimits] = createSignal()
   const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
-  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits()))
+  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits(), Date.now()))
   // Shared width of the percentage column: all three meters stay equally long.
   const goLimitTextWidth = createMemo(() =>
     goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
@@ -278,6 +278,7 @@ export function Dashboard(props) {
                   colors={colors}
                   label={row.label}
                   percent={row.percent}
+                  elapsed={row.elapsed}
                   limited={row.limited}
                   text={row.text}
                   textWidth={goLimitTextWidth()}
