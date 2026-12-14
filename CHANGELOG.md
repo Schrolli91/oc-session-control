@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/Schrolli91/oc-session-control/compare/v0.6.1...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* **dashboard:** collapse stale cache subagents by default ([#73](https://github.com/Schrolli91/oc-session-control/issues/73)) ([c1a5865](https://github.com/Schrolli91/oc-session-control/commit/c1a5865e6e7d1ca5858532bbadb5df46db86ede0))
+* **dashboard:** show OpenCode Go allowance ([#70](https://github.com/Schrolli91/oc-session-control/issues/70)) ([a0f30ec](https://github.com/Schrolli91/oc-session-control/commit/a0f30ec39844a543b46ea340eebae29281575781))
+
+
+### Bug Fixes
+
+* **tui:** keep sidebar content clear of the scrollbar ([#72](https://github.com/Schrolli91/oc-session-control/issues/72)) ([346c7a7](https://github.com/Schrolli91/oc-session-control/commit/346c7a71364195aad90f5b0626378d81d4297bcb))
+
+
+### Documentation
+
+* **openspec:** archive completed changes and sync specs ([#74](https://github.com/Schrolli91/oc-session-control/issues/74)) ([c9ac4b0](https://github.com/Schrolli91/oc-session-control/commit/c9ac4b09df51c92240bf0de0adef3b18ebafbd2d))
+
 ## [0.6.1](https://github.com/Schrolli91/oc-session-control/compare/v0.6.0...v0.6.1) (2026-12-14)
 
 
