@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.8.0](https://github.com/Schrolli91/oc-session-control/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Features
+
+* **dashboard:** show Go window progress marker ([#75](https://github.com/Schrolli91/oc-session-control/issues/75)) ([ff8c10b](https://github.com/Schrolli91/oc-session-control/commit/ff8c10b7dea00444ea77f5b8cdd84810a845bb7d))
+
+
+### Bug Fixes
+
+* **dashboard:** harden runtime cache, refresh scope, and verification ([#77](https://github.com/Schrolli91/oc-session-control/issues/77)) ([0a2adff](https://github.com/Schrolli91/oc-session-control/commit/0a2adff71be51dddd1dbd7da61debdec7e93abc6))
+* **dashboard:** stabilize finished subagent order ([#78](https://github.com/Schrolli91/oc-session-control/issues/78)) ([ec5d213](https://github.com/Schrolli91/oc-session-control/commit/ec5d2137e2ffad11ff43c494e37cbaa6e4091bbf))
+
+## [0.7.0](https://github.com/Schrolli91/oc-session-control/compare/v0.6.1...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* **dashboard:** collapse stale cache subagents by default ([#73](https://github.com/Schrolli91/oc-session-control/issues/73)) ([c1a5865](https://github.com/Schrolli91/oc-session-control/commit/c1a5865e6e7d1ca5858532bbadb5df46db86ede0))
+* **dashboard:** show OpenCode Go allowance ([#70](https://github.com/Schrolli91/oc-session-control/issues/70)) ([a0f30ec](https://github.com/Schrolli91/oc-session-control/commit/a0f30ec39844a543b46ea340eebae29281575781))
+
+
+### Bug Fixes
+
+* **tui:** keep sidebar content clear of the scrollbar ([#72](https://github.com/Schrolli91/oc-session-control/issues/72)) ([346c7a7](https://github.com/Schrolli91/oc-session-control/commit/346c7a71364195aad90f5b0626378d81d4297bcb))
+
+
+### Documentation
+
+* **openspec:** archive completed changes and sync specs ([#74](https://github.com/Schrolli91/oc-session-control/issues/74)) ([c9ac4b0](https://github.com/Schrolli91/oc-session-control/commit/c9ac4b09df51c92240bf0de0adef3b18ebafbd2d))
+
+## [0.6.1](https://github.com/Schrolli91/oc-session-control/compare/v0.6.0...v0.6.1) (2026-12-14)
+
+
+### Miscellaneous
+
+* **deps-dev:** bump @opentui/core from 0.8.4 to 0.9.17 ([#65](https://github.com/Schrolli91/oc-session-control/issues/65)) ([8d8a8e8](https://github.com/Schrolli91/oc-session-control/commit/8d8a8e87c22bdfaac521cee86425b94a8f9be821))
+* **deps-dev:** bump @opentui/solid from 0.8.4 to 0.9.17 ([#66](https://github.com/Schrolli91/oc-session-control/issues/66)) ([5350cb9](https://github.com/Schrolli91/oc-session-control/commit/5350cb9f888dd9676b2bfaa3bb217623f27eb0ec))
+* **deps-dev:** bump babel-plugin-module-resolver from 5.0.2 to 5.0.3 ([#62](https://github.com/Schrolli91/oc-session-control/issues/62)) ([94f8641](https://github.com/Schrolli91/oc-session-control/commit/94f864166d5d9e1ec021e66ed809869dce9f2c1a))
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([#68](https://github.com/Schrolli91/oc-session-control/issues/68)) ([be5b675](https://github.com/Schrolli91/oc-session-control/commit/be5b67591e5b0534af5a16dc3eb15e625aee09cc))
+* **deps:** bump cross-spawn and @opencode/plugin ([#67](https://github.com/Schrolli91/oc-session-control/issues/67)) ([0e52f59](https://github.com/Schrolli91/oc-session-control/commit/0e52f59f560420ef5c162a31d93ea0a66d16c770))
+* **deps:** bump string-width from 7.2.0 to 9.0.0 ([#63](https://github.com/Schrolli91/oc-session-control/issues/63)) ([fae1e34](https://github.com/Schrolli91/oc-session-control/commit/fae1e347910586224870bd55db465251810f5bc7))
+
 ## [0.6.0](https://github.com/Schrolli91/oc-session-control/compare/v0.5.1...v0.6.0) (2026-11-24)
 
 

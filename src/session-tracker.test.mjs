@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import { createSignal } from "solid-js/dist/solid.js"
 import ts from "typescript"
 import {
+  cacheAgentVisible,
   cacheTtlTimerEligible,
   clearDashboardTimer,
   syncDashboardTimer,
@@ -263,6 +264,32 @@ test("execution lifecycle events refresh sessions without reloading or backfilli
   tracker.dispose()
 })
 
+test("records finish recency in execution-result order and moves a repeated finish to the newest position", () => {
+  const { context, handlers } = makeContext()
+  const tracker = createSessionTracker(context, context.location)
+  const finish = (name, sessionID) => handlers.get(`session.execution.${name}`)({ data: { sessionID } })
+
+  finish("started", "first")
+  assert.deepEqual([...tracker.executionResults()], [])
+  finish("succeeded", "first")
+  assert.deepEqual([...tracker.executionResults()], [["first", "success"]])
+
+  finish("started", "second")
+  finish("failed", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+
+  // A repeated finish without a fresh start becomes the newest finish.
+  finish("succeeded", "first")
+  assert.deepEqual([...tracker.executionResults().keys()], ["second", "first"])
+
+  // A fresh start removes the result; the next finish re-adds it at the end.
+  finish("started", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first"])
+  finish("interrupted", "second")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+  tracker.dispose()
+})
+
 test("execution events load messages when the session has no loaded history", async () => {
   const { context, handlers, calls } = makeContext()
   const tracker = createSessionTracker(context, context.location)
@@ -296,6 +323,110 @@ test("refreshes the root and affected subagent on usage and execution events", a
   handlers.get("session.execution.succeeded")({ data: { parentID: "main", sessionID: "child" } })
   await flush()
   assert.deepEqual(syncedSessions, ["main", "child"])
+  tracker.dispose()
+})
+
+test("ignores events outside the displayed agent family", async () => {
+  const { context, handlers, calls } = makeContext()
+  context.data.session.family = (id) => id === "main" ? ["child"] : []
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  for (const [name, data] of [
+    ["session.usage.updated", { sessionID: "other" }],
+    ["session.status", { sessionID: "other" }],
+    ["permission.asked", { sessionID: "other" }],
+    ["form.created", { form: { sessionID: "other" } }],
+  ]) {
+    handlers.get(name)({ data })
+  }
+  await flush()
+
+  assert.equal(calls.size, 0)
+  tracker.dispose()
+})
+
+test("refreshes the displayed root and known parent-child events", async () => {
+  const { context, handlers } = makeContext()
+  context.data.session.family = (id) => id === "main" ? ["child"] : []
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { sessionID: "main" } })
+  await flush()
+  assert.deepEqual(synced, ["main"])
+
+  synced.length = 0
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "child" } })
+  await flush()
+  assert.deepEqual(synced, ["main", "child"])
+  tracker.dispose()
+})
+
+test("refreshes a new subagent named by an event from the displayed root", async () => {
+  const { context, handlers } = makeContext()
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "new-child" } })
+  await flush()
+
+  assert.deepEqual(synced, ["main", "new-child"])
+  tracker.dispose()
+})
+
+test("refreshes the displayed subagent without its out-of-family parent", async () => {
+  const { context, handlers } = makeContext()
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("child-1")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { parentID: "main", sessionID: "child-1" } })
+  await flush()
+
+  assert.deepEqual(synced, ["child-1"])
+  tracker.dispose()
+})
+
+test("moves the active-family guard when the displayed session changes", async () => {
+  const { context, handlers } = makeContext()
+  const families = { main: ["child"], next: ["next-child"] }
+  context.data.session.family = (id) => families[id]
+  const synced = []
+  context.data.session.sync = (id) => {
+    synced.push(id)
+    return Promise.resolve()
+  }
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  tracker.sessionFamily("next")
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+  handlers.get("session.usage.updated")({ data: { sessionID: "main" } })
+  await flush()
+  assert.deepEqual(synced, [])
+
+  handlers.get("session.usage.updated")({ data: { parentID: "next", sessionID: "next-child" } })
+  await flush()
+  assert.deepEqual(synced, ["next", "next-child"])
   tracker.dispose()
 })
 
@@ -412,6 +543,24 @@ test("prunes execution state for sessions no longer in the active family", () =>
   tracker.dispose()
 })
 
+test("keeps retained execution-result order when pruning a family", () => {
+  const { context, handlers } = makeContext()
+  let family = ["first", "stale", "second"]
+  context.data.session.family = () => family
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+
+  for (const sessionID of family) {
+    handlers.get("session.execution.succeeded")({ data: { sessionID } })
+  }
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "stale", "second"])
+
+  family = ["first", "second"]
+  tracker.sessionFamily("main")
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+  tracker.dispose()
+})
+
 test("prunes cached families for roots outside the active session family", () => {
   const { context } = makeContext()
   const families = { main: ["live", "stale"], stale: ["nested"] }
@@ -519,6 +668,20 @@ test("cleans earlier listeners when event registration fails", () => {
   assert.equal(handlers.size, 0)
 })
 
+test("keeps the main cache block and filters stale subagents only while collapsed", () => {
+  const now = 1_000_000
+  const fresh = now - (5 * 60_000) + 1
+  const stale = now - (5 * 60_000)
+
+  assert.equal(cacheAgentVisible(true, undefined, now, true), true)
+  assert.equal(cacheAgentVisible(true, stale, now, true), true)
+  assert.equal(cacheAgentVisible(false, fresh, now, true), true)
+  assert.equal(cacheAgentVisible(false, stale, now, true), false)
+  assert.equal(cacheAgentVisible(false, undefined, now, true), false)
+  assert.equal(cacheAgentVisible(false, stale, now, false), true)
+  assert.equal(cacheAgentVisible(false, undefined, now, false), true)
+})
+
 test("scopes dashboard timers to eligible data and cleans them on scope changes", (t) => {
   const active = new Map()
   let nextHandle = 0
@@ -529,10 +692,9 @@ test("scopes dashboard timers to eligible data and cleans them on scope changes"
   })
   t.mock.method(globalThis, "clearInterval", (handle) => active.delete(handle))
 
-  assert.equal(cacheTtlTimerEligible(true, Date.now()), false)
-  assert.equal(cacheTtlTimerEligible(false, undefined), false)
-  assert.equal(cacheTtlTimerEligible(false, Number.NaN), false)
-  assert.equal(cacheTtlTimerEligible(false, Date.now()), true)
+  assert.equal(cacheTtlTimerEligible(undefined), false)
+  assert.equal(cacheTtlTimerEligible(Number.NaN), false)
+  assert.equal(cacheTtlTimerEligible(Date.now()), true)
 
   let timer
   timer = syncDashboardTimer(timer, "session-1", false, () => {}, 1_000)

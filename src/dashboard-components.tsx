@@ -1,8 +1,10 @@
 import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal, For } from "solid-js"
 import { formatLoadedSkillNames } from "./skills.mjs"
-import { contextFillColor, truncateAgentTitle } from "./agents.mjs"
+import { truncateAgentTitle } from "./agents.mjs"
+import { contextFillColor } from "./theme.mjs"
 import { usageBarWidths } from "./usage.mjs"
+import { limitBarColor, limitMeterRuns } from "./usage-limits.mjs"
 
 const statusIcons = { question: "?", complete: "✓", aborted: "●", error: "×", idle: "●" }
 
@@ -25,7 +27,7 @@ export function clickOnRelease(callback, stopPropagation = false) {
   }
 }
 
-function BarLegend(props) {
+export function BarLegend(props) {
   return (
     <box width="100%" flexDirection="row" flexWrap="wrap">
       <For each={props.items}>
@@ -99,6 +101,61 @@ export function TokenUsageBar(props) {
           </box>
         )}
       </For>
+    </box>
+  )
+}
+
+// Go allowance meter: usage fills from the left, one dot marks how far the
+// window's time has progressed, and the remainder stays dimmed. The marker is
+// neutral-colored so it reads against every fill color. Colors are read inside
+// the JSX so a theme change recolors existing runs.
+export function LimitMeter(props) {
+  const [width, setWidth] = createSignal(0)
+  const runs = createMemo(() => limitMeterRuns(props.percent, props.elapsed, width()))
+  const runColor = (kind) => {
+    if (kind === "tick") return props.colors().text.base
+    if (kind === "fill") return limitBarColor(props.percent, props.limited, props.colors())
+    return props.colors().text.faint
+  }
+  return (
+    <box
+      width="100%"
+      height={1}
+      flexDirection="row"
+      overflow="hidden"
+      onSizeChange={function () { setWidth(this.width) }}
+    >
+      <For each={runs() ?? []}>
+        {(run) => (
+          <text
+            fg={runColor(run.kind)}
+            attributes={run.kind === "unused" ? TextAttributes.DIM : undefined}
+            wrapMode="none"
+          >{(run.kind === "tick" ? "•" : "━").repeat(run.width)}</text>
+        )}
+      </For>
+    </box>
+  )
+}
+
+export function LimitMeterRow(props) {
+  const colors = () => props.colors()
+  return (
+    <box width="100%" flexDirection="row">
+      <box width={2} flexShrink={0}>
+        <text fg={colors().text.muted} wrapMode="none">{props.label}</text>
+      </box>
+      <text fg={colors().text.muted} flexShrink={0}> </text>
+      <box flexBasis={0} flexGrow={1} minWidth={0}>
+        <LimitMeter
+          percent={props.percent}
+          elapsed={props.elapsed}
+          limited={props.limited}
+          colors={colors}
+        />
+      </box>
+      <text fg={colors().text.muted} flexShrink={0}> </text>
+      <text fg={colors().text.muted} flexShrink={0} wrapMode="none">{props.text.padStart(props.textWidth)}</text>
     </box>
   )
 }
@@ -196,7 +253,7 @@ export function AgentEntry(props) {
           <text fg={colors().text.muted}>Context: unavailable</text>
         )}
       </box>
-      {!row().isMain && row().loadedSkills.length > 0 ? (
+      {!row().isMain && row().loadedSkillOrder.length > 0 ? (
         <box
           width="100%"
           paddingLeft={2}

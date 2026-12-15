@@ -6,7 +6,6 @@ import {
   familyEventSessionIDs,
   formatContextFill,
   getAgentStatus,
-  getContextFill,
   getSessionLocation,
   getThemeColors,
   sortSubagentSessionIDs,
@@ -33,7 +32,7 @@ test("builds one cost row for the main session and each subagent", () => {
   ])
 })
 
-test("sorts subagents by status priority and preserves order within each status", () => {
+test("keeps active subagents above finished ones with waiting before running", () => {
   const rows = ["idle-a", "active-a", "success-a", "waiting-a", "error-a", "aborted-a", "idle-b", "active-b", "success-b", "waiting-b", "error-b", "aborted-b"].map((sessionID) => ({
     sessionID,
     status: sessionID.startsWith("waiting") ? "question"
@@ -47,13 +46,57 @@ test("sorts subagents by status priority and preserves order within each status"
 
   assert.deepEqual(sorted.map((row) => row.sessionID), [
     "waiting-a", "waiting-b", "active-a", "active-b",
-    "error-a", "error-b", "success-a", "success-b",
-    "aborted-a", "aborted-b", "idle-a", "idle-b",
+    "idle-a", "success-a", "error-a", "aborted-a",
+    "idle-b", "success-b", "error-b", "aborted-b",
   ])
   assert.deepEqual(rows.map((row) => row.sessionID), [
     "idle-a", "active-a", "success-a", "waiting-a", "error-a", "aborted-a",
     "idle-b", "active-b", "success-b", "waiting-b", "error-b", "aborted-b",
   ])
+})
+
+test("orders observed finishes newest-first and leaves unknown finishes in family order", () => {
+  const rows = [
+    { sessionID: "old", status: "complete" },
+    { sessionID: "unknown-finished", status: "idle" },
+    { sessionID: "new", status: "aborted" },
+    { sessionID: "running", status: "working" },
+    // A resumed subagent waits for input but may still carry its old finish index.
+    { sessionID: "waiting", status: "question" },
+  ]
+  const finishIndex = new Map([["old", 0], ["new", 1], ["waiting", 2]])
+
+  assert.deepEqual(
+    sortSubagentsByActivity(rows, finishIndex).map((row) => row.sessionID),
+    ["waiting", "running", "new", "old", "unknown-finished"],
+  )
+  assert.deepEqual(
+    sortSubagentSessionIDs(rows, finishIndex),
+    ["waiting", "running", "new", "old", "unknown-finished"],
+  )
+})
+
+test("keeps finished rows in place when their status value changes", () => {
+  const finishIndex = new Map([["first", 0], ["second", 1]])
+  const rows = [
+    { sessionID: "unknown", status: "idle" },
+    { sessionID: "first", status: "complete" },
+    { sessionID: "second", status: "error" },
+  ]
+  const changed = [
+    { sessionID: "unknown", status: "aborted" },
+    { sessionID: "first", status: "idle" },
+    { sessionID: "second", status: "complete" },
+  ]
+
+  assert.deepEqual(
+    sortSubagentSessionIDs(rows, finishIndex),
+    ["second", "first", "unknown"],
+  )
+  assert.deepEqual(
+    sortSubagentSessionIDs(changed, finishIndex),
+    ["second", "first", "unknown"],
+  )
 })
 
 test("sorts rows with missing status after rows with known status", () => {
@@ -80,7 +123,7 @@ test("uses the session ID when session title and agent name are not strings", ()
   assert.deepEqual(rows.map((row) => row.label), ["researcher", "bad-name"])
 })
 
-test("keeps stable session IDs in status-priority order across refreshed row objects", () => {
+test("keeps stable session IDs in activity order across refreshed row objects", () => {
   const rows = [
     { sessionID: "idle", status: "idle" },
     { sessionID: "working", status: "working" },
@@ -159,44 +202,15 @@ test("maps session execution and pending questions to semantic status keys", () 
   assert.equal(getAgentStatus({ type: "busy" }, true), "question")
 })
 
-test("computes context fill from prompt and cache tokens against the matching model limit", () => {
-  const fill = getContextFill(
-    {
-      model: { providerID: "provider", id: "model-a" },
-      tokens: { input: 100, cache: { read: 20, write: 5 } },
-    },
-    [{ providerID: "provider", modelID: "model-a", limit: { context: 500 } }],
-  )
-  assert.deepEqual(fill, { used: 125, limit: 500, percentage: 25 })
-  assert.equal(formatContextFill(fill), "125 / 500 tok")
+test("formats context fill compactly against the model limit", () => {
+  assert.equal(formatContextFill({ used: 125, limit: 500 }), "125 / 500 tok")
   assert.equal(formatContextFill({ used: 60_100, limit: 1_000_000 }), "60.1k / 1M tok")
   assert.equal(formatContextFill({ used: 1_234_000, limit: 1_000_000 }), "1.2m / 1M tok")
   assert.equal(formatContextFill({ used: 1_234_000_000, limit: 2_000_000_000 }), "1.2b / 2B tok")
 })
 
 test("reports context unavailable when usage or model limit is missing", () => {
-  assert.equal(getContextFill(undefined, []), undefined)
-  assert.equal(
-    formatContextFill(getContextFill({ tokens: { input: 10 } }, [])),
-    "unavailable",
-  )
-})
-
-test("rejects negative context counters and preserves valid zero counters", () => {
-  const models = [{ providerID: "provider", modelID: "model", limit: { context: 500 } }]
-  const model = { providerID: "provider", id: "model" }
-  for (const tokens of [
-    { input: -1, cache: { read: 0, write: 0 } },
-    { input: 1, cache: { read: -1, write: 0 } },
-    { input: 1, cache: { read: 0, write: -1 } },
-  ]) {
-    assert.equal(getContextFill({ model, tokens }, models), undefined)
-  }
-  assert.deepEqual(getContextFill({ model, tokens: { input: 0, cache: { read: 0, write: 0 } } }, models), {
-    used: 0,
-    limit: 500,
-    percentage: 0,
-  })
+  assert.equal(formatContextFill(undefined), "unavailable")
 })
 
 test("uses complete plugin-owned accent maps for light and dark modes", () => {

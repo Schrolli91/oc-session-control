@@ -35,7 +35,7 @@ test("keeps the active session when family data is missing or malformed", () => 
 
 test("builds rows when message history has a malformed shape", () => {
   const rows = rowsFor({ getMessages: () => ({ unexpected: true }) })
-  assert.deepEqual(rows.map((row) => row.loadedSkills), [[], []])
+  assert.deepEqual(rows.map((row) => row.loadedSkillOrder), [[], []])
   assert.deepEqual(rows.map((row) => row.context), ["unavailable", "unavailable"])
 })
 
@@ -162,6 +162,45 @@ test("reports unavailable context when session usage has no valid model limit", 
   assert.equal(row.contextPercentage, undefined)
 })
 
+test("rejects negative context counters and preserves valid zero counters", () => {
+  const models = [{ providerID: "provider", modelID: "model", limit: { context: 500 } }]
+  const contextFor = (tokens) => rowsFor({
+    getSession: () => ({}),
+    getMessages: () => [{
+      info: { type: "assistant", model: { providerID: "provider", id: "model" }, tokens },
+    }],
+    getModels: () => models,
+  })[0]
+
+  for (const tokens of [
+    { input: -1, cache: { read: 0, write: 0 } },
+    { input: 1, cache: { read: -1, write: 0 } },
+    { input: 1, cache: { read: 0, write: -1 } },
+  ]) {
+    const row = contextFor(tokens)
+    assert.equal(row.context, "unavailable")
+    assert.equal(row.contextPercentage, undefined)
+  }
+
+  const zero = contextFor({ input: 0, cache: { read: 0, write: 0 } })
+  assert.equal(zero.context, "0 / 500 tok")
+  assert.equal(zero.contextPercentage, 0)
+})
+
+test("orders finished subagents by observed finish recency and keeps unknown finishes in family order", () => {
+  const rows = rowsFor({
+    sessionIDs: ["main", "old", "unknown", "new"],
+    getExecutionResult: (id) => ({ old: "success", new: "aborted" })[id],
+  })
+
+  const ordered = (executionResults) =>
+    buildDashboardViewModel(rows, [], new Set(), executionResults).subagentIDs
+
+  assert.deepEqual(ordered(new Map([["old", "success"], ["new", "aborted"]])), ["new", "old", "unknown"])
+  assert.deepEqual(ordered(new Map()), ["old", "unknown", "new"])
+  assert.deepEqual(buildDashboardViewModel(rows).subagentIDs, ["old", "unknown", "new"])
+})
+
 test("counts subagents and summarizes loaded skill tokens", () => {
   const rows = rowsFor()
   const skills = [
@@ -172,7 +211,7 @@ test("counts subagents and summarizes loaded skill tokens", () => {
   const viewModel = buildDashboardViewModel(rows, skills, new Set(["one", "two"]))
 
   assert.equal(viewModel.subagentCount, 1)
-  assert.deepEqual(viewModel.skillSummary, { loadedCount: 2, totalCount: 3, loadedTokens: 3 })
+  assert.deepEqual(viewModel.skillSummary, { loadedCount: 2, loadedTokens: 3 })
 })
 
 test("indexes only available rows by stable session ID", () => {

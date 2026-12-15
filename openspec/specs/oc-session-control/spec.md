@@ -140,8 +140,28 @@ The dashboard MUST show a status icon for the main session and each subagent, pr
 - **THEN** the dashboard shows a gray dot instead of a success icon
 
 #### Scenario: Prioritize subagents by status
-- **WHEN** the agent family contains subagents waiting for input, running, failed, successful, aborted, and idle
-- **THEN** the main session remains first; subagents appear in that order and retain their existing order within each status group
+- **WHEN** the agent family contains subagents waiting for input, running, successful, failed, aborted, and idle
+- **THEN** the main session remains first, waiting and running subagents appear above every finished subagent, and finished subagents appear below them with the most recently finished first
+
+#### Scenario: Order finished subagents by finish recency
+- **WHEN** two or more subagents have finished and another subagent finishes
+- **THEN** the most recently finished subagent appears directly below the active subagents and every previously finished subagent keeps its position below it
+
+#### Scenario: Finished status changes keep positions
+- **WHEN** a finished subagent's status changes between successful, failed, aborted, and idle without a new finish event
+- **THEN** its position in the finished block does not change
+
+#### Scenario: Repeated finish event
+- **WHEN** a subagent reports another terminal execution event without a fresh start
+- **THEN** it counts as a new finish and moves to the newest position in the finished block
+
+#### Scenario: Resumed subagent rejoins the active block
+- **WHEN** a finished subagent starts running or waits for input again
+- **THEN** it moves above the finished block, and when it finishes again it becomes the most recently finished subagent
+
+#### Scenario: Finish time is unknown
+- **WHEN** subagents are already finished or idle when the dashboard first observes them
+- **THEN** they appear below subagents with a known finish time, in family order
 
 ### Requirement: Keep subagent rows stable during unrelated session updates
 The sidebar MUST keep each subagent row visible without flicker when updates to another session leave that subagent’s displayed values unchanged.
@@ -151,7 +171,7 @@ The sidebar MUST keep each subagent row visible without flicker when updates to 
 - **THEN** each idle subagent row remains visible without flicker
 
 #### Scenario: Subagent rows reorder after a status change
-- **WHEN** a subagent status changes and the list reorders by status priority
+- **WHEN** a subagent becomes active or finishes and the list reorders
 - **THEN** each row remains associated with its session, and its displayed status and actions target that session
 
 ### Requirement: Use colors from the active theme
@@ -319,8 +339,8 @@ The dashboard MUST estimate cache savings by pricing each assistant call’s cac
 - **WHEN** a call’s cache-write premium exceeds its cache-read savings
 - **THEN** that call contributes zero to the estimate instead of a negative amount
 
-### Requirement: Show cache hit rates and the latest call
-The dashboard MUST show the agent family's cumulative cache hit rate in the “Cache” heading and show a separate hit rate and latest-call statistics for the main session and each known subagent. The family rate MUST be calculated from the family's summed counters, not as an average of agent rates. The “Cache” section MUST remain clickable, expanded by default, and indent the whole agent breakdown once under the “Cache” heading; each agent's single “Last Hit” row MUST align with its name and rate, showing the live age indicator inline on the left and latest-call statistics right-aligned. A subtle divider labeled “◆ Mainagent” MUST continue to separate Cache from the main entry.
+### Requirement: Show cache hit rates per agent
+The dashboard MUST show the agent family's cumulative cache hit rate in the “Cache” heading and a separate hit rate and latest-call statistics for the main session and each known subagent. The family rate MUST be calculated from the family's summed counters, not as an average of agent rates. Each agent's “Last Hit” row shows its latest-call statistics right-aligned and its live age inline on the left.
 
 #### Scenario: Show agent-family cache rates
 - **WHEN** cumulative token counters and at least one assistant call are available
@@ -350,13 +370,32 @@ The dashboard MUST show the agent family's cumulative cache hit rate in the “C
 - **WHEN** a subagent label is too long to fit before its right-aligned cache rate
 - **THEN** the subagent name is shortened on one line with a trailing ellipsis and leaves at least one blank character before the right-aligned rate, which retains its `%` suffix
 
-#### Scenario: Cache details are expanded by default
+#### Scenario: Cache data is unavailable
+- **WHEN** a family or agent rate, latest-call rate, or change cannot be computed from available data
+- **THEN** the dashboard shows it as unavailable instead of treating missing or invalid values as zero
+
+### Requirement: Collapse stale subagent cache blocks
+The “Cache” section MUST remain clickable and MUST start collapsed. While collapsed, the main session's block MUST always be shown, and a subagent's block MUST be shown only when that subagent's latest cache hit is younger than five minutes; subagents with no usable call timestamp MUST be hidden. Expanding MUST reveal every known subagent block, and collapsing MUST apply the five-minute rule again. A subtle divider labeled “◆ Mainagent” MUST separate Cache from the main entry.
+
+#### Scenario: Cache details start collapsed
 - **WHEN** the Cache overview is first displayed
-- **THEN** the `◆ Mainagent` row, each subagent row prefixed by a white `↳`, and each agent's combined “Last Hit” row with its live age indicator and latest-call statistics are indented once to align under the Cache heading, with the detail rows aligned with that agent's name and rate
+- **THEN** the heading and family hit rate are visible, the main agent block is shown, and a subagent block is shown only when that subagent's latest cache hit is younger than five minutes; the shown blocks are indented once to align under the Cache heading
+
+#### Scenario: Hide a stale subagent block while collapsed
+- **WHEN** the Cache overview is collapsed and a subagent's latest cache hit is five minutes old or older, or the subagent has no usable call timestamp
+- **THEN** that subagent block is hidden while the main agent block and the Cache heading remain visible
+
+#### Scenario: Keep the main agent block
+- **WHEN** the Cache overview is collapsed and the main session's latest cache hit is five minutes old or older, or the main session has no usable call timestamp
+- **THEN** the main agent block remains visible
 
 #### Scenario: Collapse and expand Cache details
 - **WHEN** the user clicks “Cache”
-- **THEN** all per-agent details are hidden or shown together while the heading and family hit rate remain visible
+- **THEN** expanding reveals every subagent block, including stale and timestamp-less ones, and collapsing again hides the stale and timestamp-less subagent blocks while keeping the heading, family hit rate, and main agent block visible
+
+#### Scenario: Hide a subagent when its cache ages past five minutes
+- **WHEN** the Cache overview is collapsed and a shown subagent's latest cache hit reaches five minutes of age
+- **THEN** that subagent block disappears without further user input
 
 #### Scenario: Visually separate Cache from the main agent
 - **WHEN** the Cache section and main entry are displayed one after the other
@@ -366,23 +405,23 @@ The dashboard MUST show the agent family's cumulative cache hit rate in the “C
 - **WHEN** the sidebar is narrower than a divider label and its surrounding spaces
 - **THEN** the divider shows a solid line without a truncated label
 
-#### Scenario: Cache data is unavailable
-- **WHEN** a family or agent rate, latest-call rate, or change cannot be computed from available data
-- **THEN** the dashboard shows it as unavailable instead of treating missing or invalid values as zero
-
 ### Requirement: Show cache TTL live
-The Cache section MUST show, for the main session and each known subagent, elapsed time since that session's latest assistant call as a running timer with a colored dot: green before three minutes, yellow from three to under five minutes, and red from five minutes onward. The timer and dot MUST appear inline in that agent's “Last Hit” row, and MUST be shown only when the Cache section is expanded.
+The Cache section MUST show, for the main session and each shown subagent, elapsed time since that session's latest assistant call as a running timer with a colored dot: green before three minutes, yellow from three to under five minutes, and red from five minutes onward. The timer and dot MUST appear inline in that agent's “Last Hit” row in both collapsed and expanded states, and MUST keep running while collapsed so blocks can age out of the five-minute window.
 
 #### Scenario: Update TTL color based on the latest call
-- **WHEN** time passes after the latest assistant call in one or more sessions while the Cache section is expanded
+- **WHEN** time passes after the latest assistant call in one or more shown sessions
 - **THEN** each inline timer continues from its own session's latest call and its dot changes color at the three- and five-minute thresholds
 
 #### Scenario: Update each agent's TTL independently
-- **WHEN** time passes after the latest assistant call in one or more sessions while Cache is expanded
+- **WHEN** time passes after the latest assistant call in one or more shown sessions
 - **THEN** each agent's inline timer advances from its own latest assistant-call timestamp, and its dot changes color at the three- and five-minute thresholds
 
+#### Scenario: Update TTL while collapsed
+- **WHEN** time passes after the latest assistant call in a shown session while the Cache section is collapsed
+- **THEN** the inline timer advances, its dot changes color at the three- and five-minute thresholds, and a subagent block disappears once its age reaches five minutes
+
 #### Scenario: Agent has no usable call timestamp
-- **WHEN** an agent has no assistant call with a usable timestamp
+- **WHEN** a shown agent has no assistant call with a usable timestamp
 - **THEN** its “Last Hit” row shows an unavailable age value and does not show a fresh, aging, or stale status color
 
 ### Requirement: Visualize main-agent context usage
@@ -582,6 +621,21 @@ Sidebar labels MUST fit their allocated terminal-cell width, including any trail
 - **WHEN** agent, cache, or skill labels are displayed beside other content
 - **THEN** their available widths and truncation use terminal-cell semantics and preserve the reserved space for adjacent content
 
+### Requirement: Keep sidebar content clear of the scrollbar
+The dashboard MUST reserve a blank right gutter at least one terminal cell wide inside its content area, so that no dashboard text, bar, or divider occupies the column where the host renders the sidebar scrollbar.
+
+#### Scenario: Scrollbar is visible
+- **WHEN** the sidebar content is taller than the visible sidebar and the host scrollbar is shown
+- **THEN** the rightmost dashboard column before the scrollbar is blank, and every right-aligned value, full-width bar, and divider ends at least one cell left of the scrollbar
+
+#### Scenario: Scrollbar is hidden
+- **WHEN** the sidebar content fits without scrolling and the host shows no scrollbar
+- **THEN** the dashboard keeps the same right gutter, so the content does not widen or shift when the scrollbar later appears
+
+#### Scenario: Narrow sidebar
+- **WHEN** the sidebar is narrow enough that labels are truncated
+- **THEN** truncation accounts for the reserved gutter, and the shortened content still ends before the scrollbar column
+
 ### Requirement: Stop pending session refresh work after disposal
 Disposal MUST prevent pending refresh work from starting additional host sync, invalidation, or form operations. Operations already started may finish, and their promises MUST settle without unhandled rejections.
 
@@ -619,3 +673,211 @@ Interactive dashboard controls MUST run only after an uninterrupted left-button 
 #### Scenario: Toggle a section after a completed click
 - **WHEN** the user completes a left click on a collapsible section header
 - **THEN** that section toggles its collapsed state
+
+### Requirement: Show the OpenCode Go allowance above the session overview
+The dashboard MUST show an “OpenCode Abo” block above the “Session Overview” divider only while the current location reports an OpenCode Go subscription. The block MUST show `5h`, `We`, and `Mo` rows for the rolling, weekly, and monthly windows. The heading MUST be collapsible and MUST start expanded.
+
+#### Scenario: Subscription is detected
+- **WHEN** the current location reports an OpenCode Go subscription with all three windows
+- **THEN** the sidebar shows “OpenCode Abo” above “Session Overview” with `5h`, `We`, and `Mo` rows in that order
+
+#### Scenario: No subscription is detected
+- **WHEN** the current location reports no OpenCode Go subscription, or the limits cannot be read and no earlier values are known
+- **THEN** neither the “OpenCode Abo” heading nor any of its rows is shown, and the rest of the dashboard is unchanged
+
+#### Scenario: Heading collapses
+- **WHEN** the user clicks the “OpenCode Abo” heading
+- **THEN** the rows and legend hide while the heading remains, and clicking the heading again shows them
+
+#### Scenario: Limits refresh periodically
+- **WHEN** the OpenCode Go allowance changes while the dashboard stays open
+- **THEN** the displayed values update within 60 seconds without hiding or rebuilding the block
+
+#### Scenario: Session location changes
+- **WHEN** the displayed session moves to a location with a different OpenCode Go subscription state
+- **THEN** the block immediately reflects that location, including hiding itself when the new location has no subscription
+
+#### Scenario: A refresh fails after values were shown
+- **WHEN** reading the limits fails after the block already showed values for the current location
+- **THEN** the block keeps showing the last known values instead of disappearing or showing fabricated percentages
+
+### Requirement: Keep Go allowance meters equally long
+Each Go allowance row MUST show its label left, a meter filling the space between, and the percentage right-aligned in one shared width. The shared width MUST match the widest of the three formatted percentages, so all three meters are equally long and grow when values need fewer cells.
+
+#### Scenario: Layout keeps all meters equally long
+- **WHEN** the three windows report different percentages, including 0%, single-digit values, fractional values, and 100%
+- **THEN** each row shows its label at the left, its meter spanning the remaining width, and its percentage right-aligned with the same reserved width, so every meter has the same length and grows when the widest value needs fewer cells
+
+### Requirement: Color and fill Go allowance meters by utilization
+Go allowance meters MUST fill proportionally to the window percentage and MUST use green below 75%, yellow from 75% to below 90%, and red at 90% or more. A window reported as limited MUST use red regardless of its percentage.
+
+#### Scenario: Green allowance
+- **WHEN** a window reports any percentage below 75%
+- **THEN** its meter is green and filled to that percentage
+
+#### Scenario: Yellow allowance
+- **WHEN** a window reports 75% or more but less than 90%
+- **THEN** its meter is yellow and filled to that percentage
+
+#### Scenario: Red allowance
+- **WHEN** a window reports 90% or more
+- **THEN** its meter is red and filled to that percentage
+
+#### Scenario: Limit reached
+- **WHEN** a window reports that Go refuses further requests
+- **THEN** its meter is red even when its percentage is below 90%
+
+### Requirement: Format Go allowance percentages and explain the thresholds
+Percentages MUST be shown without a fractional part when they are whole numbers and with one decimal place otherwise, and MUST be clamped to the 0–100% range. A legend below the three rows MUST explain the thresholds with colored squares like the context legend, indented so the squares align with the left edge of the meters.
+
+#### Scenario: Percentage formatting
+- **WHEN** a window reports a fractional or out-of-range percentage
+- **THEN** the row omits the fraction for whole numbers, otherwise shows exactly one decimal place, clamped to 0%–100%, and the meter uses the same clamped value
+
+#### Scenario: Legend explains the thresholds
+- **WHEN** the OpenCode Abo block is visible
+- **THEN** a legend directly below the three rows shows a green square with `<75%`, a yellow square with `<90%`, and a red square with `≥90%`, using the same colors as the meters
+
+### Requirement: Show the elapsed fraction of each Go allowance window in its meter
+Each Go allowance meter MUST show how much of its window's time has passed, positioned proportionally across the meter's width so fill and elapsed time can be compared. The fraction MUST be derived from the reported reset instant and the window's documented length: five hours from the rolling window's first use, one week ending Monday 00:00 UTC, and the billing cycle's month, whose start is derived from the reset instant.
+
+#### Scenario: Rolling window in progress
+- **WHEN** the rolling window resets five hours after its first use and two hours have passed
+- **THEN** its progress marker sits at 40% of the meter's width
+
+#### Scenario: Weekly window in progress
+- **WHEN** the weekly window resets on the coming Monday 00:00 UTC and three and a half days of the week have passed
+- **THEN** its progress marker sits at half of the meter's width
+
+#### Scenario: Monthly window in progress
+- **WHEN** the monthly window resets at the end of the billing-cycle month
+- **THEN** its progress marker reflects the fraction of that month which has passed
+
+#### Scenario: Window has not started or has ended
+- **WHEN** the rolling window has no use yet and resets five hours from now, or the reported reset instant is in the past
+- **THEN** the progress marker sits at the left edge or the right edge of the meter respectively
+
+### Requirement: Integrate the Go progress marker without affecting the meter layout
+The elapsed-time marker MUST occupy exactly one cell inside the existing meter, replacing a fill or unused cell, and MUST use a neutral text color distinct from the meter's green, yellow, and red fills and from the dimmed unused portion. Meters MUST keep their equal lengths and the percentage column MUST keep its shared width; the marker MUST NOT add rows, cells, or text to the row.
+
+#### Scenario: Layout stays unchanged
+- **WHEN** the progress marker is shown for all three windows
+- **THEN** each row keeps its label, meter length, and right-aligned percentage column, and the block gains no extra line
+
+#### Scenario: Marker is distinguishable from the bar
+- **WHEN** the marker falls inside a filled segment or inside the unused portion
+- **THEN** it remains visible as a distinct dot in the neutral text color
+
+### Requirement: Omit the Go progress marker when progress cannot be shown
+The marker MUST be omitted, leaving the meter as it is today, when the meter's reset instant is missing or not finite, or when the meter is narrower than three cells.
+
+#### Scenario: Reset instant unavailable
+- **WHEN** a window reports a percentage but no usable reset instant
+- **THEN** its meter shows the fill and unused portion without a progress marker
+
+#### Scenario: Sidebar too narrow
+- **WHEN** the meter has fewer than three cells of width
+- **THEN** no progress marker is drawn and the meter still fills proportionally
+
+### Requirement: Fail closed when a family counter is unavailable
+The dashboard MUST treat the agent family's cache-hit rate as unavailable when the aggregated input, cache-read, or cache-write counter is not a finite non-negative number. It MUST NOT substitute zero for an unavailable counter or show a rate derived from only the available counters.
+
+#### Scenario: Cache-write counter is unavailable
+- **WHEN** the family reports input and cache-read counters but the cache-write counter is unavailable
+- **THEN** the “Cache” heading shows the family rate as unavailable instead of calculating a rate with a zero cache-write counter
+
+#### Scenario: Input or cache-read counter is unavailable
+- **WHEN** any required family counter for the cache-hit rate is unavailable or invalid
+- **THEN** the “Cache” heading shows the family rate as unavailable
+
+#### Scenario: All counters are available
+- **WHEN** the family reports finite non-negative input, cache-read, and cache-write counters
+- **THEN** the heading shows `Cache-Reads / (Input + Cache-Reads + Cache-Writes)` using all three counters
+
+#### Scenario: Per-agent rates stay independent
+- **WHEN** one agent has complete cache counters and the family aggregate does not
+- **THEN** that agent's own rate remains visible while the family heading rate is unavailable
+
+### Requirement: Refresh only the displayed agent family
+Automatic event handling MUST limit host refresh work to the displayed root session, its known subagents, and the newly created child named by an event whose parent is in that family. It MUST NOT invalidate, sync, load message history, or refresh form data for a session outside that set.
+
+#### Scenario: Usage event for an unrelated session
+- **WHEN** a usage or status event arrives for a session outside the displayed agent family
+- **THEN** the dashboard performs no host sync, history load, invalidation, or form refresh for that unrelated session
+
+#### Scenario: New subagent of the displayed root
+- **WHEN** an event carries the displayed root as parent and a child session that is not part of the known family yet
+- **THEN** the root and that new child refresh so the subagent appears without waiting for the next family observation
+
+#### Scenario: Event for a displayed subagent
+- **WHEN** an event arrives whose parent is the displayed root and whose session is a known subagent
+- **THEN** the root and that subagent refresh as today
+
+#### Scenario: Event for the displayed subagent with its parent outside the family
+- **WHEN** the displayed session is a subagent and an event arrives for it with the parent session outside the active family
+- **THEN** the displayed subagent refreshes without refreshing the unrelated parent
+
+#### Scenario: Event for the displayed root
+- **WHEN** an event arrives for the displayed root session itself
+- **THEN** the root refreshes as today
+
+#### Scenario: Family is not known yet
+- **WHEN** an event arrives before the dashboard has resolved its active family
+- **THEN** the event may refresh its session so the initial render is not blocked
+
+#### Scenario: Permission or form event for an unrelated session
+- **WHEN** a permission or form event arrives for a session outside the displayed agent family
+- **THEN** the dashboard does not refresh that session's permission or form data
+
+### Requirement: Tolerate malformed model pricing entries
+The dashboard MUST render model pricing, cache-savings estimates, and model details from valid cost tiers while treating malformed entries as unavailable, without throwing.
+
+#### Scenario: Cost catalog contains a null entry
+- **WHEN** a model's cost catalog contains `null`, `undefined`, or non-object entries alongside valid tiers
+- **THEN** the dashboard ignores the malformed entries, uses the valid tiers, and keeps rendering
+
+#### Scenario: Cost entry lacks price fields
+- **WHEN** a cost entry omits input, cache-read, or cache-write prices
+- **THEN** the affected rates and savings estimates are shown as unavailable instead of fabricated
+
+#### Scenario: Model details use a malformed catalog
+- **WHEN** the user opens model details for a model whose cost catalog is malformed
+- **THEN** the dialog opens and shows the available details with unavailable rates for the missing values
+
+#### Scenario: Valid pricing is unaffected
+- **WHEN** all cost entries are well formed
+- **THEN** pricing, savings estimates, and model details behave exactly as before
+
+### Requirement: Resolve Go limits through both client paths
+The dashboard MUST use the newer `client.experimental.usage.limits` function when it is callable, otherwise the legacy `client.usage.limits` function. It MUST hide the Go block only when neither path exposes a callable limits function.
+
+#### Scenario: Newer alias is usable
+- **WHEN** `client.experimental.usage.limits` is a function
+- **THEN** the dashboard reads the limits through that path
+
+#### Scenario: Newer alias exists without limits
+- **WHEN** `client.experimental.usage` exists but has no callable `limits`, and `client.usage.limits` is a function
+- **THEN** the dashboard reads the limits through the legacy path and still shows the Go block
+
+#### Scenario: Neither path is usable
+- **WHEN** neither client path exposes a callable `limits` function
+- **THEN** the Go block is hidden and the rest of the dashboard is unchanged
+
+### Requirement: Keep dashboard interactions exception-safe
+Dashboard actions and skill-insertion setup MUST clean up after host callback or promise failures without leaving unhandled rejections, stale listeners, an orphaned timeout, or a crashed sidebar.
+
+#### Scenario: Model-details dialog promise rejects
+- **WHEN** the host rejects the model-details alert promise
+- **THEN** the rejection is handled, no unhandled rejection occurs, and the sidebar remains usable
+
+#### Scenario: Focus callback fires before the picker timeout exists
+- **WHEN** a skill-insertion focus callback stops the flow before the timeout handle has been created
+- **THEN** cleanup runs without throwing and no stale listener or scheduled insertion remains
+
+#### Scenario: Cleanup removes an unregistered frame callback
+- **WHEN** the skill-insertion flow stops before it registered its frame callback
+- **THEN** cleanup completes without throwing
+
+#### Scenario: Renderer listener registration fails
+- **WHEN** registering the skill-insertion focus listener throws
+- **THEN** the timeout and any registered callbacks are cleaned up and the failure does not escape to the host

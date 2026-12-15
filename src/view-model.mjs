@@ -62,7 +62,6 @@ export function buildDashboardRows({
     return {
       ...row,
       loadedSkillOrder,
-      loadedSkills: loadedSkillOrder,
       skillCatalog,
       modelRef,
       modelInfo,
@@ -79,7 +78,7 @@ export function buildDashboardRows({
   })
 }
 
-export function buildDashboardViewModel(rows, skills = [], loadedSkillIDs = new Set()) {
+export function buildDashboardViewModel(rows, skills = [], loadedSkillIDs = new Set(), executionResults = new Map()) {
   const safeRows = Array.isArray(rows)
     ? rows.filter((row) => row && typeof row.sessionID === "string")
     : []
@@ -88,16 +87,19 @@ export function buildDashboardViewModel(rows, skills = [], loadedSkillIDs = new 
   const subagentRows = safeRows.filter((row) => !row.isMain)
   const loadedSkills = safeSkills.filter((skill) => loadedSkillIDs.has(skill.id))
   const rowBySessionID = new Map(safeRows.map((row) => [row.sessionID, row]))
+  // executionResults is keyed in finish order: results that finish again are
+  // re-inserted at the end, so the index mirrors the observed finish sequence.
+  const finishOrder = executionResults instanceof Map ? [...executionResults.keys()] : []
+  const finishIndex = new Map(finishOrder.map((sessionID, index) => [sessionID, index]))
 
   return {
     mainRow,
     subagentRows,
     rowBySessionID,
-    subagentIDs: sortSubagentSessionIDs(subagentRows),
+    subagentIDs: sortSubagentSessionIDs(subagentRows, finishIndex),
     subagentCount: subagentRows.length,
     skillSummary: {
       loadedCount: countLoadedSkills(safeSkills, loadedSkillIDs),
-      totalCount: safeSkills.length,
       loadedTokens: loadedSkills.length ? sumSkillTokens(loadedSkills) : undefined,
     },
   }

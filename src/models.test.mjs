@@ -1,13 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { findModel, formatModelRate, getModelBaseCost, getModelCostTiers, getModelName } from "./models.mjs"
-
-test("resolves display names for agent models", () => {
-  const models = [{ providerID: "provider", modelID: "model-id", id: "model-entry", name: "Friendly model" }]
-  assert.equal(getModelName({ providerID: "provider", id: "model-id" }, models), "Friendly model")
-  assert.equal(getModelName({ providerID: "provider", id: "custom-model" }, models), "custom-model")
-  assert.equal(getModelName(undefined, models), "unavailable")
-})
+import { findModel, formatModelRate, getModelBaseCost, getModelCostTiers } from "./models.mjs"
 
 test("handles missing or invalid model catalogs and null entries", () => {
   const modelRef = { providerID: "provider", id: "model-id" }
@@ -15,11 +8,28 @@ test("handles missing or invalid model catalogs and null entries", () => {
 
   for (const models of [undefined, null, {}, "invalid"]) {
     assert.equal(findModel(modelRef, models), undefined)
-    assert.equal(getModelName(modelRef, models), "model-id")
   }
 
   assert.equal(findModel(modelRef, [null, undefined, model]), model)
   assert.equal(findModel(modelRef, [null, undefined]), undefined)
+})
+
+test("normalizes cost catalogs to object tiers", () => {
+  const base = { input: 0.1, output: 0.5, cache: { read: 0.01, write: 0 } }
+  const tier = { tier: { type: "context", size: 200_000 }, input: 0.2, output: 1 }
+
+  assert.deepEqual(getModelCostTiers(undefined), [])
+  assert.deepEqual(getModelCostTiers({}), [])
+  for (const cost of [null, "invalid", 42, true]) {
+    assert.deepEqual(getModelCostTiers({ cost }), [])
+    assert.equal(getModelBaseCost({ cost }), undefined)
+  }
+  assert.deepEqual(getModelCostTiers({ cost: base }), [base])
+  assert.deepEqual(getModelCostTiers({ cost: [null, undefined, 42, "tier", [], base, tier] }), [base, tier])
+  assert.deepEqual(getModelCostTiers({ cost: [] }), [])
+  assert.deepEqual(getModelCostTiers({ cost: [[]] }), [])
+  assert.equal(getModelBaseCost({ cost: [[]] }), undefined)
+  assert.equal(getModelBaseCost({ cost: [null, "invalid", base, tier] }), base)
 })
 
 test("reads base and tiered model prices for the details overlay", () => {

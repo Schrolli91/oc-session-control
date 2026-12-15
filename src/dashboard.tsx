@@ -3,8 +3,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup } from "solid-js
 import { TextAttributes } from "@opentui/core"
 import {
   AgentEntry,
+  BarLegend,
   clickOnRelease,
   CollapsibleHeader,
+  LimitMeterRow,
   SectionDivider,
   TokenUsageBar,
   UsageStat,
@@ -17,16 +19,16 @@ import {
   skillsForDisplay,
   sortSkillsByLoadOrder,
 } from "./skills.mjs"
-import { getSessionLocation, truncateAgentTitle } from "./agents.mjs"
+import { getSessionLocation, locationKey, truncateAgentTitle } from "./agents.mjs"
 import { getThemeColors } from "./theme.mjs"
 import { buildDashboardRows, buildDashboardViewModel, sessionIDsForFamily } from "./view-model.mjs"
 import { aggregateCosts, buildSessionCostRows, formatTotal } from "./costs.mjs"
-import { cacheTtlTimerEligible, clearDashboardTimer, syncDashboardTimer } from "./dashboard-timers.mjs"
+import { cacheAgentVisible, cacheTtlTimerEligible, clearDashboardTimer, syncDashboardTimer } from "./dashboard-timers.mjs"
 import {
   aggregateUsage,
   buildUsageBreakdown,
-  cacheHitRate,
   cacheTtlStatus,
+  completeCacheHitRate,
   elapsedSince,
   formatElapsed,
   formatPercentage,
@@ -36,9 +38,9 @@ import {
   formatTokenTotalWithUnit,
   sessionCacheStats,
 } from "./usage.mjs"
+import { goLimitRows, resolveUsageLimitsClient } from "./usage-limits.mjs"
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-const locationKey = (value) => JSON.stringify([value.directory, value.workspaceID])
 
 export function Dashboard(props) {
   const { context, location, sessionFamily, executingSessionIDs, executionResults, refreshSession, insertSkill } = props
@@ -69,7 +71,8 @@ export function Dashboard(props) {
   const [skillsCollapsed, setSkillsCollapsed] = createSignal(true)
   const [sessionUsageCollapsed, setSessionUsageCollapsed] = createSignal(false)
   const [sessionTotalCollapsed, setSessionTotalCollapsed] = createSignal(false)
-  const [cacheCollapsed, setCacheCollapsed] = createSignal(false)
+  const [cacheCollapsed, setCacheCollapsed] = createSignal(true)
+  const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(false)
   // shortcut: use 48 columns until the first resize reports the actual row width.
   const [cacheRowWidth, setCacheRowWidth] = createSignal(48)
   const displayedSkills = createMemo(() =>
@@ -110,7 +113,12 @@ export function Dashboard(props) {
     getExecutionResult: (id) => executionResults().get(id),
     skillCatalog: registeredSkills(),
   }))
-  const viewModel = createMemo(() => buildDashboardViewModel(rows(), orderedSkills(), loadedSkillIDs()))
+  const viewModel = createMemo(() => buildDashboardViewModel(
+    rows(),
+    orderedSkills(),
+    loadedSkillIDs(),
+    executionResults(),
+  ))
   const mainRow = () => viewModel().mainRow
   const subagentRows = () => viewModel().subagentRows
   const subagentIDs = () => viewModel().subagentIDs
@@ -140,6 +148,12 @@ export function Dashboard(props) {
     (id) => cacheStatsBySession().get(id)?.lastCall,
   )))
   const [now, setNow] = createSignal(Date.now())
+  const displayedCacheRows = createMemo(() => cacheRows().filter((id) => cacheAgentVisible(
+    viewModel().rowBySessionID.get(id)?.isMain === true,
+    cacheStatsBySession().get(id)?.lastCall?.timestamp,
+    now(),
+    cacheCollapsed(),
+  )))
   const cacheAge = (id) => elapsedSince(cacheStatsBySession().get(id)?.lastCall?.timestamp, now())
   const costs = createMemo(() =>
     aggregateCosts(sessionIDs(), (id) => ownCost(id)),
@@ -155,8 +169,7 @@ export function Dashboard(props) {
       ttlTimer,
       sessionID(),
       cacheTtlTimerEligible(
-        cacheCollapsed(),
-        cacheRows().map((id) => cacheStatsBySession().get(id)?.lastCall?.timestamp).find(Number.isFinite),
+        displayedCacheRows().map((id) => cacheStatsBySession().get(id)?.lastCall?.timestamp).find(Number.isFinite),
       ),
       () => setNow(Date.now()),
       1_000,
@@ -187,19 +200,50 @@ export function Dashboard(props) {
     const id = sessionID()
     if (id) void refreshFamily(id).catch(() => {})
   })
+  // Go allowances are per workspace, not per session: the request only knows a
+  // directory, so the displayed session's directory drives the poll.
+  const [goLimits, setGoLimits] = createSignal()
+  const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
+  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits(), Date.now()))
+  // Shared width of the percentage column: all three meters stay equally long.
+  const goLimitTextWidth = createMemo(() =>
+    goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
+  )
+  createEffect(() => {
+    const directory = goLimitDirectory()
+    // `client.usage` is the deprecated alias; `client.experimental.usage` is current.
+    // The resolver covers hosts that have not migrated off the old path yet.
+    const client = resolveUsageLimitsClient(context.client)
+    // The effect only runs when the directory changes: values from the previous
+    // location must not be shown as current.
+    setGoLimits(undefined)
+    if (!directory || !client) return
+    const load = async () => {
+      const response = await client.limits({ location: { directory } })
+      // A late response from another location must not overwrite the display.
+      if (goLimitDirectory() !== directory) return
+      setGoLimits(response?.data?.go)
+    }
+    // Errors keep the last good payload instead of clearing the block.
+    void load().catch(() => {})
+    const timer = setInterval(() => { void load().catch(() => {}) }, 60_000)
+    onCleanup(() => clearInterval(timer))
+  })
 
   const openModelDetails = (model, modelRef, id) => {
     const provider = providersForSession(id).find((entry) => entry.id === modelRef.providerID)
     void context.ui.dialog.alert({
       title: "Model information",
       message: formatModelDetails(model, modelRef, provider),
-    })
+    }).catch(() => {})
   }
 
   return (
     <box
       width="100%"
       flexDirection="column"
+      // Keep one blank cell between the content and the host's overlaid sidebar scrollbar.
+      paddingRight={1}
     >
       {updateAvailable() ? (
         <>
@@ -222,6 +266,40 @@ export function Dashboard(props) {
           </box>
           <text> </text>
         </>
+      ) : null}
+      {goLimitMeterRows().length > 0 ? (
+        <box width="100%" flexDirection="column">
+          <CollapsibleHeader
+            colors={colors}
+            label="OpenCode Abo"
+            collapsed={goLimitsCollapsed()}
+            onToggle={() => setGoLimitsCollapsed((collapsed) => !collapsed)}
+          />
+          {!goLimitsCollapsed() ? (
+            <>
+              <For each={goLimitMeterRows()}>
+                {(row) => <LimitMeterRow
+                  colors={colors}
+                  label={row.label}
+                  percent={row.percent}
+                  elapsed={row.elapsed}
+                  limited={row.limited}
+                  text={row.text}
+                  textWidth={goLimitTextWidth()}
+                />}
+              </For>
+              {/* 2-cell label + 1-cell gap: the squares start at the meter column. */}
+              <box width="100%" paddingLeft={3}>
+                <BarLegend items={[
+                  { color: colors().contextFill.green, label: "<75%" },
+                  { color: colors().contextFill.yellow, label: "<90%" },
+                  { color: colors().contextFill.red, label: "≥90%" },
+                ]} colors={colors} />
+              </box>
+              <text> </text>
+            </>
+          ) : null}
+        </box>
       ) : null}
       <SectionDivider colors={colors} label="Session Overview" />
       <CollapsibleHeader
@@ -311,63 +389,61 @@ export function Dashboard(props) {
           <CollapsibleHeader
             colors={colors}
             label="Cache"
-            summary={formatPercentage(cacheHitRate(usage()?.input, usage()?.cacheRead, usage()?.cacheWrite))}
+            summary={formatPercentage(completeCacheHitRate(usage()?.input, usage()?.cacheRead, usage()?.cacheWrite))}
             collapsed={cacheCollapsed()}
             onToggle={() => setCacheCollapsed((collapsed) => !collapsed)}
           />
-          {!cacheCollapsed() ? (
-            <box width="100%" flexDirection="column" paddingLeft={2}>
-              <For each={cacheRows()}>
-                {(id) => {
-                  const row = () => viewModel().rowBySessionID.get(id)
-                  const stats = () => cacheStatsBySession().get(id)
-                  const age = () => cacheAge(id)
-                  const timestamp = () => stats()?.lastCall?.timestamp
-                  const label = () => row()?.isMain ? "◆ Mainagent" : `↳ ${row()?.label ?? id}`
-                  const rate = () => formatPercentage(stats()?.rate)
-                  return (
-                    <box width="100%" flexDirection="column">
-                      {row()?.isMain && subagentIDs().length === 0 ? null : (
-                        <box
-                          width="100%"
-                          flexDirection="row"
-                          onSizeChange={function () { setCacheRowWidth(this.width) }}
+          <box width="100%" flexDirection="column" paddingLeft={2}>
+            <For each={displayedCacheRows()}>
+              {(id) => {
+                const row = () => viewModel().rowBySessionID.get(id)
+                const stats = () => cacheStatsBySession().get(id)
+                const age = () => cacheAge(id)
+                const timestamp = () => stats()?.lastCall?.timestamp
+                const label = () => row()?.isMain ? "◆ Mainagent" : `↳ ${row()?.label ?? id}`
+                const rate = () => formatPercentage(stats()?.rate)
+                return (
+                  <box width="100%" flexDirection="column">
+                    {row()?.isMain && subagentIDs().length === 0 ? null : (
+                      <box
+                        width="100%"
+                        flexDirection="row"
+                        onSizeChange={function () { setCacheRowWidth(this.width) }}
+                      >
+                        <text
+                          flexBasis={0}
+                          flexGrow={1}
+                          flexShrink={1}
+                          minWidth={0}
+                          fg={colors().text.base}
+                          wrapMode="none"
                         >
-                          <text
-                            flexBasis={0}
-                            flexGrow={1}
-                            flexShrink={1}
-                            minWidth={0}
-                            fg={colors().text.base}
-                            wrapMode="none"
-                          >
-                            {truncateAgentTitle(label(), cacheRowWidth() - stringWidth(rate()) - 2)}
-                          </text>
-                          <text wrapMode="none" flexShrink={0}> </text>
-                          <text fg={colors().text.muted} flexShrink={0} wrapMode="none">
-                            {rate()}
-                          </text>
-                        </box>
-                      )}
-                      <box width="100%" flexDirection="row" justifyContent="space-between">
-                        <box flexDirection="row">
-                          <text fg={colors().text.muted}>Last Hit (</text>
-                          <text fg={Number.isFinite(timestamp())
-                            ? colors().cacheTTL[cacheTtlStatus(age())]
-                            : colors().text.muted}>●</text>
-                          <text fg={colors().text.muted}> {formatElapsed(age())})</text>
-                        </box>
-                        <box flexDirection="row">
-                          <text fg={colors().text.muted}>{formatPercentageChange(stats()?.lastCall?.change)} </text>
-                          <text fg={colors().text.muted}>{formatPercentage(stats()?.lastCall?.rate)}</text>
-                        </box>
+                          {truncateAgentTitle(label(), cacheRowWidth() - stringWidth(rate()) - 2)}
+                        </text>
+                        <text wrapMode="none" flexShrink={0}> </text>
+                        <text fg={colors().text.muted} flexShrink={0} wrapMode="none">
+                          {rate()}
+                        </text>
+                      </box>
+                    )}
+                    <box width="100%" flexDirection="row" justifyContent="space-between">
+                      <box flexDirection="row">
+                        <text fg={colors().text.muted}>Last Hit (</text>
+                        <text fg={Number.isFinite(timestamp())
+                          ? colors().cacheTTL[cacheTtlStatus(age())]
+                          : colors().text.muted}>●</text>
+                        <text fg={colors().text.muted}> {formatElapsed(age())})</text>
+                      </box>
+                      <box flexDirection="row">
+                        <text fg={colors().text.muted}>{formatPercentageChange(stats()?.lastCall?.change)} </text>
+                        <text fg={colors().text.muted}>{formatPercentage(stats()?.lastCall?.rate)}</text>
                       </box>
                     </box>
-                  )
-                }}
-              </For>
-            </box>
-          ) : null}
+                  </box>
+                )
+              }}
+            </For>
+          </box>
         </box>
       ) : null}
       {hasCache() ? <text> </text> : null}

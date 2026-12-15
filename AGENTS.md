@@ -3,6 +3,7 @@
 - Edit `src/`. `.opencode/plugins/oc-session-control/tui.tsx` is local loader shim. Touch only when entry point changes.
 - `dist/` generated and ignored. `npm run build` wipes and rebuilds it. Never edit.
 - Dashboard render tests need built `dist/` and Node FFI. Plain `npm test` skips them; it lacks required flags.
+- Sourcecode, Docs, Comments - all english
 
 # Repo guidelines
 
