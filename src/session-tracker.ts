@@ -1,6 +1,8 @@
 import { createComputed, createRoot, createSignal } from "solid-js"
 import { familyEventSessionIDs, getSessionLocation, locationKey } from "./agents.mjs"
 
+const executionResultRetention = 100
+
 export function createSessionTracker(context, location) {
   const [executingSessionIDs, setExecutingSessionIDs] = createSignal(new Set())
   const [executionResults, setExecutionResults] = createSignal(new Map())
@@ -71,15 +73,7 @@ export function createSessionTracker(context, location) {
     },
   })
 
-  const pruneExecutionState = (activeIDs) => {
-    setExecutingSessionIDs((current) => {
-      const next = new Set([...current].filter((id) => activeIDs.has(id)))
-      return next.size === current.size ? current : next
-    })
-    setExecutionResults((current) => {
-      const next = new Map([...current].filter(([id]) => activeIDs.has(id)))
-      return next.size === current.size ? current : next
-    })
+  const pruneSnapshots = (activeIDs) => {
     for (const id of sessionSnapshots.keys()) {
       if (!activeIDs.has(id)) sessionSnapshots.delete(id)
     }
@@ -111,7 +105,7 @@ export function createSessionTracker(context, location) {
     if (!Array.isArray(family)) return familySnapshots.get(id) ?? []
     familySnapshots.set(id, family)
     activeSessionIDs = new Set([id, ...family])
-    pruneExecutionState(activeSessionIDs)
+    pruneSnapshots(activeSessionIDs)
     return family
   }
 
@@ -177,7 +171,7 @@ export function createSessionTracker(context, location) {
   const trackExecution = (event, result) => {
     if (disposed) return
     const id = event.data?.sessionID
-    if (id && (!activeSessionIDs || activeSessionIDs.has(id))) {
+    if (id) {
       const active = result === "running"
       setExecutingSessionIDs((current) => {
         const next = new Set(current)
@@ -194,6 +188,7 @@ export function createSessionTracker(context, location) {
           // repeated finish without a fresh start moves to the newest position.
           next.delete(id)
           next.set(id, result)
+          while (next.size > executionResultRetention) next.delete(next.keys().next().value)
         }
         return next
       })

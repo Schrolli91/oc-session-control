@@ -525,27 +525,33 @@ test("retains last-known render data until a replacement arrives", () => {
   tracker.dispose()
 })
 
-test("prunes execution state for sessions no longer in the active family", () => {
+test("retains execution state when switching the displayed family away and back", () => {
   const { context, handlers } = makeContext()
-  let family = ["live", "stale"]
+  let family = ["live", "running"]
   context.data.session.family = () => family
   const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
   handlers.get("session.execution.started")({ data: { sessionID: "live" } })
-  handlers.get("session.execution.started")({ data: { sessionID: "stale" } })
-  assert.deepEqual([...tracker.executingSessionIDs()].sort(), ["live", "stale"])
+  handlers.get("session.execution.started")({ data: { sessionID: "running" } })
+  handlers.get("session.execution.succeeded")({ data: { sessionID: "live" } })
+  assert.deepEqual([...tracker.executingSessionIDs()], ["running"])
+  assert.deepEqual([...tracker.executionResults()], [["live", "success"]])
 
-  family = ["live"]
-  assert.deepEqual(tracker.sessionFamily("main"), ["live"])
-  assert.deepEqual([...tracker.executingSessionIDs()], ["live"])
-  assert.equal(tracker.executionResults().has("stale"), false)
-  handlers.get("session.execution.started")({ data: { sessionID: "stale" } })
-  assert.deepEqual([...tracker.executingSessionIDs()], ["live"])
+  family = ["other"]
+  assert.deepEqual(tracker.sessionFamily("other"), ["other"])
+  assert.deepEqual([...tracker.executingSessionIDs()], ["running"])
+  assert.deepEqual([...tracker.executionResults()], [["live", "success"]])
+
+  family = ["live", "running"]
+  assert.deepEqual(tracker.sessionFamily("main"), ["live", "running"])
+  assert.deepEqual([...tracker.executingSessionIDs()], ["running"])
+  assert.deepEqual([...tracker.executionResults()], [["live", "success"]])
   tracker.dispose()
 })
 
-test("keeps retained execution-result order when pruning a family", () => {
+test("preserves execution-result finish order across a family switch", () => {
   const { context, handlers } = makeContext()
-  let family = ["first", "stale", "second"]
+  let family = ["first", "second", "third"]
   context.data.session.family = () => family
   const tracker = createSessionTracker(context, context.location)
   tracker.sessionFamily("main")
@@ -553,12 +559,74 @@ test("keeps retained execution-result order when pruning a family", () => {
   for (const sessionID of family) {
     handlers.get("session.execution.succeeded")({ data: { sessionID } })
   }
-  assert.deepEqual([...tracker.executionResults().keys()], ["first", "stale", "second"])
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second", "third"])
 
-  family = ["first", "second"]
+  family = ["nested"]
+  tracker.sessionFamily("other")
+  family = ["first", "second", "third"]
   tracker.sessionFamily("main")
-  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second"])
+  assert.deepEqual([...tracker.executionResults().keys()], ["first", "second", "third"])
   tracker.dispose()
+})
+
+test("records execution starts and finishes while another family is displayed", () => {
+  const { context, handlers, calls } = makeContext()
+  const families = { main: ["child"], other: [] }
+  context.data.session.family = (id) => families[id]
+  const tracker = createSessionTracker(context, context.location)
+  tracker.sessionFamily("main")
+  tracker.sessionFamily("other")
+
+  handlers.get("session.execution.succeeded")({ data: { sessionID: "child" } })
+  assert.deepEqual([...tracker.executionResults()], [["child", "success"]])
+  assert.equal(calls.size, 0)
+
+  handlers.get("session.execution.started")({ data: { sessionID: "outside" } })
+  assert.deepEqual([...tracker.executingSessionIDs()], ["outside"])
+  assert.equal(calls.size, 0)
+  tracker.dispose()
+})
+
+test("keeps the 100 most recent execution results in finish order and clears execution state on dispose", () => {
+  const { context, handlers } = makeContext()
+  const tracker = createSessionTracker(context, context.location)
+  const finish = (name, sessionID) => handlers.get(`session.execution.${name}`)({ data: { sessionID } })
+
+  for (let index = 0; index < 105; index++) {
+    finish("started", `session-${index}`)
+    finish(index % 2 === 0 ? "succeeded" : "failed", `session-${index}`)
+  }
+
+  assert.equal(tracker.executionResults().size, 100)
+  assert.deepEqual(
+    [...tracker.executionResults().keys()],
+    Array.from({ length: 100 }, (_, index) => `session-${index + 5}`),
+  )
+  assert.equal(tracker.executionResults().get("session-4"), undefined)
+  assert.equal(tracker.executionResults().get("session-5"), "error")
+  assert.equal(tracker.executionResults().get("session-104"), "success")
+
+  // A repeated finish on the oldest retained key moves it to the newest position;
+  // the next new finish then evicts the new oldest key.
+  finish("succeeded", "session-5")
+  assert.deepEqual(
+    [...tracker.executionResults().keys()],
+    [...Array.from({ length: 99 }, (_, index) => `session-${index + 6}`), "session-5"],
+  )
+  assert.equal(tracker.executionResults().get("session-5"), "success")
+  finish("succeeded", "session-105")
+  assert.deepEqual(
+    [...tracker.executionResults().keys()],
+    [...Array.from({ length: 98 }, (_, index) => `session-${index + 7}`), "session-5", "session-105"],
+  )
+  assert.equal(tracker.executionResults().get("session-6"), undefined)
+
+  finish("started", "in-flight")
+  assert.deepEqual([...tracker.executingSessionIDs()], ["in-flight"])
+
+  tracker.dispose()
+  assert.equal(tracker.executionResults().size, 0)
+  assert.equal(tracker.executingSessionIDs().size, 0)
 })
 
 test("prunes cached families for roots outside the active session family", () => {
