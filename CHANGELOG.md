@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/Schrolli91/oc-session-control/compare/v0.8.0...v0.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **session-tracker:** preserve subagent status across session switches ([#79](https://github.com/Schrolli91/oc-session-control/issues/79)) ([3ee6c07](https://github.com/Schrolli91/oc-session-control/commit/3ee6c0795684e1546ea45d046c46a95932e3c97e))
+
 ## [0.8.0](https://github.com/Schrolli91/oc-session-control/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 
