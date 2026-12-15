@@ -125,7 +125,7 @@ The dashboard MUST open OpenCode’s native alert dialog with model, provider, l
 - **THEN** its model label is not underlined
 
 ### Requirement: Show agent status
-The dashboard MUST show a status icon for the main session and each subagent, prioritizing pending user input, active execution, the latest result, then idle. Pending input uses a yellow question mark; active execution uses a rotating blue spinner. Results remain visible until the next execution starts: success as a green check, abort as a yellow dot, and failure as a red `×`. Idle without a known result uses a gray dot.
+The dashboard MUST show a status icon for the main session and each subagent, prioritizing pending user input, active execution, the latest result, then idle. Pending input uses a yellow question mark; active execution uses a rotating blue spinner. Results remain visible until the next execution starts on that session, regardless of which session or tab the user displays in between: success as a green check, abort as a yellow dot, and failure as a red `×`. Idle without a known result uses a gray dot.
 
 #### Scenario: Status priority for the main session and subagents
 - **WHEN** an agent is waiting for input, running, idle, or has a latest result
@@ -138,6 +138,14 @@ The dashboard MUST show a status icon for the main session and each subagent, pr
 #### Scenario: Idle without a known result
 - **WHEN** an agent is idle and has no known execution result
 - **THEN** the dashboard shows a gray dot instead of a success icon
+
+#### Scenario: Result persists across displayed-session switches
+- **WHEN** an agent has a stored result, the user switches to another session or tab, and returns without that agent starting a new execution
+- **THEN** the agent still shows its stored result icon instead of the gray idle dot
+
+#### Scenario: Running subagent keeps its spinner across a switch
+- **WHEN** a subagent is executing, the user switches to another session or tab, and returns while the subagent is still executing
+- **THEN** the subagent shows the rotating spinner rather than the gray idle dot
 
 #### Scenario: Prioritize subagents by status
 - **WHEN** the agent family contains subagents waiting for input, running, successful, failed, aborted, and idle
@@ -881,3 +889,22 @@ Dashboard actions and skill-insertion setup MUST clean up after host callback or
 #### Scenario: Renderer listener registration fails
 - **WHEN** registering the skill-insertion focus listener throws
 - **THEN** the timeout and any registered callbacks are cleaned up and the failure does not escape to the host
+
+### Requirement: Retain execution results for the plugin lifetime
+The dashboard MUST record execution starts and finishes for every session whose execution events the tracker observes, including sessions outside the currently displayed family and finishes that occur while another session or tab is displayed. Recorded results MUST NOT be pruned by displayed-session or family changes. Retention is bounded: eviction MUST remove the oldest records first and MUST keep the 100 most recently recorded results. All records reset when the TUI exits.
+
+#### Scenario: Finish recorded while another session is displayed
+- **WHEN** a subagent that belongs to a displayed family finishes while the user is viewing a session outside that family
+- **THEN** the finish result is recorded and shows for that subagent the next time its family is displayed
+
+#### Scenario: Records survive a family change
+- **WHEN** the displayed session changes to another family and later back
+- **THEN** previously recorded execution results are still available for the redisplayed sessions
+
+#### Scenario: Oldest records are evicted first
+- **WHEN** the number of distinct sessions with recorded results exceeds the retention bound
+- **THEN** the oldest recorded results are evicted first, and the 100 most recent results remain available
+
+#### Scenario: Records reset on restart
+- **WHEN** the TUI exits and a new OpenCode run starts
+- **THEN** no execution results from the previous run are displayed, and agents without a newly recorded result show the gray idle dot
