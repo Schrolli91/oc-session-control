@@ -292,50 +292,48 @@ export function Dashboard(props) {
           <text> </text>
         </>
       ) : null}
-      <box width="100%" flexDirection="column">
-        <CollapsibleHeader
-          colors={colors}
-          label="OpenCode Abo"
-          collapsed={goLimitsCollapsed()}
-          onToggle={() => setGoLimitsCollapsed((collapsed) => !collapsed)}
-        />
-        {!goLimitsCollapsed() ? (
-          <>
-            {goWorkspace() ? (
-              <WorkspaceRow
-                colors={colors}
-                name={goWorkspace().name}
-                url={goWorkspace().url}
-                openUsageURL={props.openUsageURL}
-              />
-            ) : null}
-            {goLimitMeterRows().length > 0 ? (
-              <>
-                <For each={goLimitMeterRows()}>
-                  {(row) => <LimitMeterRow
-                    colors={colors}
-                    label={row.label}
-                    percent={row.percent}
-                    elapsed={row.elapsed}
-                    limited={row.limited}
-                    text={row.text}
-                    textWidth={goLimitTextWidth()}
-                  />}
-                </For>
-                {/* 2-cell label + 1-cell gap: the squares start at the meter column. */}
-                <box width="100%" paddingLeft={3}>
-                  <BarLegend items={[
-                    { color: colors().contextFill.green, label: "<75%" },
-                    { color: colors().contextFill.yellow, label: "<90%" },
-                    { color: colors().contextFill.red, label: "≥90%" },
-                  ]} colors={colors} />
-                </box>
-              </>
-            ) : null}
-            <text> </text>
-          </>
-        ) : null}
-      </box>
+      {goLimitMeterRows().length > 0 ? (
+        <box width="100%" flexDirection="column">
+          <CollapsibleHeader
+            colors={colors}
+            label="OpenCode Abo"
+            collapsed={goLimitsCollapsed()}
+            onToggle={() => setGoLimitsCollapsed((collapsed) => !collapsed)}
+          />
+          {!goLimitsCollapsed() ? (
+            <>
+              {goWorkspace() ? (
+                <WorkspaceRow
+                  colors={colors}
+                  name={goWorkspace().name}
+                  url={goWorkspace().url}
+                  openUsageURL={props.openUsageURL}
+                />
+              ) : null}
+              <For each={goLimitMeterRows()}>
+                {(row) => <LimitMeterRow
+                  colors={colors}
+                  label={row.label}
+                  percent={row.percent}
+                  elapsed={row.elapsed}
+                  limited={row.limited}
+                  text={row.text}
+                  textWidth={goLimitTextWidth()}
+                />}
+              </For>
+              {/* 2-cell label + 1-cell gap: the squares start at the meter column. */}
+              <box width="100%" paddingLeft={3}>
+                <BarLegend items={[
+                  { color: colors().contextFill.green, label: "<75%" },
+                  { color: colors().contextFill.yellow, label: "<90%" },
+                  { color: colors().contextFill.red, label: "≥90%" },
+                ]} colors={colors} />
+              </box>
+              <text> </text>
+            </>
+          ) : null}
+        </box>
+      ) : null}
       <SectionDivider colors={colors} label="Session Overview" />
       <CollapsibleHeader
         colors={colors}

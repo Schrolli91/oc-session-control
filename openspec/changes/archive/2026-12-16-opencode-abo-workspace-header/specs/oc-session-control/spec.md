@@ -3,18 +3,18 @@
 ## MODIFIED Requirements
 
 ### Requirement: Show the OpenCode Go allowance above the session overview
-The dashboard MUST always show a collapsible “OpenCode Abo” heading above the “Session Overview” divider. It MUST expand while the main session’s selected model belongs to the OpenCode Go provider and collapse otherwise, until that model changes; a manual toggle overrides this. While expanded, the workspace line MUST appear first when workspace data is reported, and the `5h`, `We`, and `Mo` rows and legend MUST appear only when all three windows are reported.
+The dashboard MUST show the collapsible “OpenCode Abo” block above the “Session Overview” divider only while the current location reports an OpenCode Go subscription with all three allowance windows. The heading MUST expand while the main session’s selected model belongs to the OpenCode Go provider and collapse otherwise, until that model changes; a manual toggle overrides this. While expanded, the workspace line MUST appear first when workspace data is reported, followed by the `5h`, `We`, and `Mo` rows and the legend.
 
 #### Scenario: Subscription is detected
 - **WHEN** the current location reports an OpenCode Go subscription with all three windows and workspace data, and the main session’s selected model belongs to the OpenCode Go provider
 - **THEN** the sidebar shows “OpenCode Abo” above “Session Overview”, expanded, with the workspace line and `5h`, `We`, and `Mo` rows in that order
 
 #### Scenario: No subscription is detected
-- **WHEN** the current location reports no OpenCode Go subscription and no workspace data, or the limits cannot be read and no earlier values are known
-- **THEN** the “OpenCode Abo” heading is still shown above “Session Overview” while the workspace line, rows, and legend are hidden, and the rest of the dashboard is unchanged; with a non-Go selected model the block is collapsed
+- **WHEN** the current location reports no OpenCode Go subscription, or the limits cannot be read and no earlier values are known
+- **THEN** neither the “OpenCode Abo” heading nor any of its contents is shown, regardless of the selected model, and the rest of the dashboard is unchanged
 
 #### Scenario: Heading collapses
-- **WHEN** the user clicks the “OpenCode Abo” heading
+- **WHEN** the user clicks the “OpenCode Abo” heading while the block is visible
 - **THEN** the rows, legend, and workspace line hide while the heading remains, and clicking the heading again shows them
 
 #### Scenario: Limits refresh periodically
@@ -23,22 +23,22 @@ The dashboard MUST always show a collapsible “OpenCode Abo” heading above th
 
 #### Scenario: Session location changes
 - **WHEN** the displayed session moves to a location with a different OpenCode Go subscription state
-- **THEN** the heading immediately reflects that location while values from the previous location are cleared, the workspace line stays hidden until the new location reports workspace data, and the rows and legend stay hidden until it reports all three windows
+- **THEN** the block immediately reflects that location: values from the previous location are cleared, and the block stays hidden while no subscription is reported
 
 #### Scenario: A refresh fails after values were shown
 - **WHEN** reading the limits fails after the block already showed values for the current location
 - **THEN** the block keeps showing the last known values instead of disappearing or showing fabricated percentages
 
 #### Scenario: Subscription model expands the block
-- **WHEN** the main session’s selected model belongs to the OpenCode Go provider and all three windows are available
-- **THEN** the block is expanded and shows the workspace line, the `5h`, `We`, and `Mo` rows, and the legend
+- **WHEN** the current location reports an OpenCode Go subscription with all three windows and the main session’s selected model belongs to the OpenCode Go provider
+- **THEN** the block is expanded and shows the workspace line when reported, the `5h`, `We`, and `Mo` rows, and the legend
 
 #### Scenario: Non-subscription model collapses the block
-- **WHEN** the main session’s selected model is a free or third-party model, or no model is selected
-- **THEN** the block is collapsed and the workspace line, rows, and legend are hidden
+- **WHEN** the current location reports an OpenCode Go subscription with all three windows and the main session’s selected model is a free or third-party model, or no model is selected
+- **THEN** the block is shown collapsed with its heading visible while the workspace line, rows, and legend are hidden
 
 #### Scenario: Selected model changes
-- **WHEN** the main session’s selected model changes between an OpenCode Go model and a non-Go model
+- **WHEN** the main session’s selected model changes to another model
 - **THEN** the block returns to the automatic expanded state for the new model, replacing any earlier manual toggle
 
 ## ADDED Requirements

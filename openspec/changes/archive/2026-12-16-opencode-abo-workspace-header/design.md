@@ -16,9 +16,9 @@ Current state:
 
 **Goals:**
 
-- Always-visible heading with an expanded state driven by the selected model.
+- Subscription-gated block whose expanded state is driven by the selected model.
 - Workspace name link as the first line of the expanded block.
-- Keep existing meter, legend, polling, location and error behavior unchanged.
+- Keep existing meter, legend, polling, location, visibility, and error behavior unchanged.
 
 **Non-Goals:**
 
@@ -36,7 +36,7 @@ Alternative: match any provider whose name contains "OpenCode" — rejected, it 
 
 ### One signal for the auto state, one for manual overrides
 
-Introduce a `goModelSelected` memo from the main row's `modelRef`/`modelInfo`. A `createEffect` on that memo sets `goLimitsCollapsed` to `!goModelSelected()`, so the automatic state applies on first render and again whenever the selected model changes. The existing click handler keeps flipping the same signal, so a manual toggle survives re-renders and is overridden only by the next model change.
+Introduce a `goModelSelected` memo from the main row's `modelRef`/`modelInfo`. A `createEffect` tracking the selected model identity sets `goLimitsCollapsed` to `!goModelSelected()`, so the automatic state applies on first render and again whenever the selected model changes, including switches between two models of the same kind. The existing click handler keeps flipping the same signal, so a manual toggle survives re-renders and is overridden only by the next model change.
 
 Alternative: derive the collapsed state purely from the model and ignore clicks — rejected, the heading must stay collapsible (existing requirement).
 
@@ -59,15 +59,15 @@ Add `WorkspaceRow` to `dashboard-components.tsx`, rendered directly under the he
 
 Alternative: put the link in the heading summary — rejected, the requirement places it on the first line inside the block.
 
-### Keep rows gated on a complete payload
+### Keep the block gated on a complete payload
 
-The block renders the workspace line whenever it is expanded and workspace data exists, but the three meter rows and legend only when `goLimitRows` returns all three windows. A missing or partial Go payload therefore shows the heading (and possibly the workspace line) without inventing percentages.
+The block only renders when `goLimitRows` returns all three windows; a missing or partial Go payload hides the whole block without inventing percentages. Inside the visible block, the workspace line renders first while expanded when workspace data exists.
 
 ## Risks / Trade-offs
 
 - [Provider renamed or aliased by the host] → centralized `isGoSubscriptionModel` helper checks `providerID` and `canonical`; a rename needs one constant update.
 - [Manual toggle surprises users when the model changes] → the spec makes the reset explicit; the automatic state is the predictable default.
-- [Heading now consumes one row without a subscription] → the row is the point of the change; tests that assumed the block was absent must assert the collapsed heading instead.
+- [Visibility without a subscription] → the block stays hidden whenever no complete Go allowance is reported, even when a Go model is selected.
 - [Long workspace names in a narrow sidebar] → name truncation keeps the label visible; the full name remains available on the workspace page after the click.
 
 ## Migration Plan

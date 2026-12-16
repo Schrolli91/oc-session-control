@@ -223,9 +223,8 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.doesNotMatch(frame, /Update available/)
     assert.match(frame, /Session Overview/)
     assert.match(frame, /Session usage/)
-    assert.match(frame.split("\n")[0], /▸ OpenCode Abo/)
-    assert.match(frame.split("\n")[1], /Session Overview/)
-    assert.match(frame.split("\n")[2], /Session usage/)
+    assert.match(frame.split("\n")[0], /Session Overview/)
+    assert.match(frame.split("\n")[1], /Session usage/)
     assert.match(frame, /\$1\.2345/)
     // Without subagents there is no cost row — the value appears only in the heading.
     assert.doesNotMatch(frame, /Mainagent:/)
@@ -355,19 +354,20 @@ test("recolors the Go meter when the theme changes", async (t) => {
   }
 })
 
-test("shows a collapsed OpenCode Abo heading without a Go subscription", async (t) => {
-  const setup = await renderDashboard(healthySession, [assistantMessage], t)
-  if (!setup) return
-  try {
-    const frame = setup.captureCharFrame()
-    assert.match(frame, /Session usage/)
-    assert.match(frame, /▸ OpenCode Abo/)
-    assert.ok(frame.indexOf("OpenCode Abo") < frame.indexOf("Session Overview"))
-    assert.doesNotMatch(frame, /■ <75%/)
-    assert.doesNotMatch(frame, /^5h /m)
-    assert.doesNotMatch(frame, /Workspace:/)
-  } finally {
-    await setup.dispose()
+test("hides the OpenCode Abo block without a Go subscription", async (t) => {
+  for (const session of [healthySession, goSession]) {
+    const setup = await renderDashboard(session, [assistantMessage], t)
+    if (!setup) return
+    try {
+      const frame = setup.captureCharFrame()
+      assert.match(frame, /Session usage/)
+      assert.doesNotMatch(frame, /OpenCode Abo/)
+      assert.doesNotMatch(frame, /■ <75%/)
+      assert.doesNotMatch(frame, /^5h /m)
+      assert.doesNotMatch(frame, /Workspace:/)
+    } finally {
+      await setup.dispose()
+    }
   }
 })
 
@@ -396,7 +396,7 @@ test("falls back to the legacy Go limits client when the newer alias lacks limit
   }
 })
 
-test("keeps the collapsed Go heading when neither client path exposes limits", async (t) => {
+test("hides the OpenCode Abo block when neither client path exposes limits", async (t) => {
   const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     client: { experimental: { usage: {} }, usage: {} },
   })
@@ -404,7 +404,7 @@ test("keeps the collapsed Go heading when neither client path exposes limits", a
   try {
     const frame = setup.captureCharFrame()
     assert.match(frame, /Session usage/)
-    assert.match(frame, /▸ OpenCode Abo/)
+    assert.doesNotMatch(frame, /OpenCode Abo/)
     assert.doesNotMatch(frame, /^5h /m)
     assert.doesNotMatch(frame, /■ <75%/)
   } finally {
@@ -412,7 +412,7 @@ test("keeps the collapsed Go heading when neither client path exposes limits", a
   }
 })
 
-test("clears the OpenCode Abo values when the session moves to another location", async (t) => {
+test("clears and hides the OpenCode Abo block when the session moves to another location", async (t) => {
   const [session, setSession] = createSignal(goSession)
   const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     sessionSignal: session,
@@ -441,7 +441,7 @@ test("clears the OpenCode Abo values when the session moves to another location"
     await setup.flush()
     const frame = setup.captureCharFrame()
     assert.match(frame, /Session usage/)
-    assert.match(frame, /OpenCode Abo/)
+    assert.doesNotMatch(frame, /OpenCode Abo/)
     assert.doesNotMatch(frame, /11%/)
     assert.doesNotMatch(frame, /■ <75%/)
     assert.doesNotMatch(frame, /^5h /m)
@@ -736,8 +736,7 @@ test("renders without waiting for the update check and shows the notice when it 
     assert.match(frame, /↑ Update available +1\.0\.0 → 1\.0\.1/)
     assert.match(frame, /Session Overview/)
     assert.equal(frame.split("\n")[1].trim(), "")
-    assert.match(frame.split("\n")[2], /▸ OpenCode Abo/)
-    assert.match(frame.split("\n")[3], /Session Overview/)
+    assert.match(frame.split("\n")[2], /Session Overview/)
     assert.ok(frame.indexOf("↑ Update available") < frame.indexOf("Session usage"))
     const noticeLine = frame.split("\n")[0]
     assert.ok(noticeLine.trimEnd().endsWith("1.0.1"))
