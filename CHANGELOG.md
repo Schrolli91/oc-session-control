@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/Schrolli91/oc-session-control/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Documentation
+
+* add sidebar overview to README ([#84](https://github.com/Schrolli91/oc-session-control/issues/84)) ([97d8a07](https://github.com/Schrolli91/oc-session-control/commit/97d8a07f367b75346df98f65d93829ae738b7105))
+
 ## [0.9.0](https://github.com/Schrolli91/oc-session-control/compare/v0.8.1...v0.9.0) (2026-12-16)
 
 
