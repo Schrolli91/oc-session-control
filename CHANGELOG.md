@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/Schrolli91/oc-session-control/compare/v0.8.1...v0.9.0) (2026-12-16)
+
+
+### Features
+
+* **dashboard:** add Abo workspace link and model-driven expansion ([#81](https://github.com/Schrolli91/oc-session-control/issues/81)) ([af56b43](https://github.com/Schrolli91/oc-session-control/commit/af56b434e11a104463ca0cd599514e3f9465e31a))
+
+
+### Documentation
+
+* **openspec:** split oc-session-control into eight capabilities ([#83](https://github.com/Schrolli91/oc-session-control/issues/83)) ([4694149](https://github.com/Schrolli91/oc-session-control/commit/4694149e27ef53ebf75b09fbc34cadd03fdaf909))
+
 ## [0.8.1](https://github.com/Schrolli91/oc-session-control/compare/v0.8.0...v0.8.1) (2026-12-15)
 
 
