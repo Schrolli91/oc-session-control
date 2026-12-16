@@ -10,6 +10,7 @@ import {
   SectionDivider,
   TokenUsageBar,
   UsageStat,
+  WorkspaceRow,
 } from "./dashboard-components.tsx"
 import { formatModelDetails } from "./model-details.mjs"
 import {
@@ -38,7 +39,12 @@ import {
   formatTokenTotalWithUnit,
   sessionCacheStats,
 } from "./usage.mjs"
-import { goLimitRows, resolveUsageLimitsClient } from "./usage-limits.mjs"
+import {
+  goLimitRows,
+  goLimitWorkspace,
+  isGoSubscriptionModel,
+  resolveUsageLimitsClient,
+} from "./usage-limits.mjs"
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
@@ -72,7 +78,6 @@ export function Dashboard(props) {
   const [sessionUsageCollapsed, setSessionUsageCollapsed] = createSignal(false)
   const [sessionTotalCollapsed, setSessionTotalCollapsed] = createSignal(false)
   const [cacheCollapsed, setCacheCollapsed] = createSignal(true)
-  const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(false)
   // shortcut: use 48 columns until the first resize reports the actual row width.
   const [cacheRowWidth, setCacheRowWidth] = createSignal(48)
   const displayedSkills = createMemo(() =>
@@ -122,6 +127,25 @@ export function Dashboard(props) {
   const mainRow = () => viewModel().mainRow
   const subagentRows = () => viewModel().subagentRows
   const subagentIDs = () => viewModel().subagentIDs
+  const goModelSelected = createMemo(() => {
+    const row = mainRow()
+    return isGoSubscriptionModel(row?.modelRef, row?.modelInfo)
+  })
+  const goModelKey = createMemo(() => {
+    const row = mainRow()
+    return [
+      row?.modelRef?.providerID,
+      row?.modelRef?.id,
+      row?.modelRef?.canonical,
+      row?.modelInfo?.providerID,
+      row?.modelInfo?.canonical,
+    ].join("\u0000")
+  })
+  const [goLimitsCollapsed, setGoLimitsCollapsed] = createSignal(!goModelSelected())
+  createEffect(() => {
+    goModelKey()
+    setGoLimitsCollapsed(!goModelSelected())
+  })
   const cacheStatsBySession = createMemo(() => new Map<string, ReturnType<typeof sessionCacheStats>>(sessionIDs().map((id) => [
     id,
     sessionCacheStats(
@@ -202,9 +226,10 @@ export function Dashboard(props) {
   })
   // Go allowances are per workspace, not per session: the request only knows a
   // directory, so the displayed session's directory drives the poll.
-  const [goLimits, setGoLimits] = createSignal()
+  const [goLimits, setGoLimits] = createSignal<{ go?: unknown; workspace?: unknown } | undefined>()
   const goLimitDirectory = createMemo(() => sessionLocation(sessionID())?.directory)
-  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits(), Date.now()))
+  const goLimitMeterRows = createMemo(() => goLimitRows(goLimits()?.go, Date.now()))
+  const goWorkspace = createMemo(() => goLimitWorkspace(goLimits()?.workspace))
   // Shared width of the percentage column: all three meters stay equally long.
   const goLimitTextWidth = createMemo(() =>
     goLimitMeterRows().reduce((width, row) => Math.max(width, row.text.length), 0),
@@ -222,7 +247,7 @@ export function Dashboard(props) {
       const response = await client.limits({ location: { directory } })
       // A late response from another location must not overwrite the display.
       if (goLimitDirectory() !== directory) return
-      setGoLimits(response?.data?.go)
+      setGoLimits(response?.data)
     }
     // Errors keep the last good payload instead of clearing the block.
     void load().catch(() => {})
@@ -277,6 +302,14 @@ export function Dashboard(props) {
           />
           {!goLimitsCollapsed() ? (
             <>
+              {goWorkspace() ? (
+                <WorkspaceRow
+                  colors={colors}
+                  name={goWorkspace().name}
+                  url={goWorkspace().url}
+                  openUsageURL={props.openUsageURL}
+                />
+              ) : null}
               <For each={goLimitMeterRows()}>
                 {(row) => <LimitMeterRow
                   colors={colors}

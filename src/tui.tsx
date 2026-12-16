@@ -16,6 +16,7 @@ export default Plugin.define({
     const tracker = createSessionTracker(context, location)
     const updateCheck = checkForUpdate()
     const openReleases = () => { void open(RELEASES_PAGE_URL).catch(() => {}) }
+    const openUsageURL = (url) => { void open(url).catch(() => {}) }
     const {
       dashboardContext,
       executingSessionIDs,
@@ -58,6 +59,7 @@ export default Plugin.define({
             context={dashboardContext}
             updateCheck={updateCheck}
             openReleases={openReleases}
+            openUsageURL={openUsageURL}
             location={location}
             sessionFamily={sessionFamily}
             executingSessionIDs={executingSessionIDs}

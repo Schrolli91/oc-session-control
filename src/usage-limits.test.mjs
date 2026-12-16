@@ -5,7 +5,9 @@ import {
   formatLimitPercent,
   goLimitLabels,
   goLimitRows,
+  goLimitWorkspace,
   goWindowElapsedPercent,
+  isGoSubscriptionModel,
   limitBarColor,
   limitMeterRuns,
   resolveUsageLimitsClient,
@@ -54,6 +56,61 @@ test("returns no rows when the location has no Go subscription", () => {
   assert.deepEqual(goLimitRows(undefined), [])
   assert.deepEqual(goLimitRows(null), [])
   assert.deepEqual(goLimitRows({}), [])
+})
+
+test("maps workspace identity and usable usage URL", () => {
+  assert.deepEqual(goLimitWorkspace({
+    id: "ws_1",
+    name: "  Team Workspace  ",
+    usageURL: "https://opencode.ai/workspaces/ws_1/usage",
+  }), {
+    name: "Team Workspace",
+    url: "https://opencode.ai/workspaces/ws_1/usage",
+  })
+  assert.deepEqual(goLimitWorkspace({
+    id: "  ws_2  ",
+    name: "   ",
+    usageURL: "http://localhost:4096/usage",
+  }), { name: "ws_2", url: "http://localhost:4096/usage" })
+  assert.deepEqual(goLimitWorkspace({
+    id: "ws_trimmed",
+    usageURL: "  https://opencode.ai/workspaces/ws_trimmed/usage  ",
+  }), { name: "ws_trimmed", url: "https://opencode.ai/workspaces/ws_trimmed/usage" })
+  assert.deepEqual(goLimitWorkspace({ id: "ws_3" }), { name: "ws_3", url: undefined })
+  assert.deepEqual(goLimitWorkspace({ id: "ws_4", usageURL: "relative/usage" }), { name: "ws_4", url: undefined })
+  assert.deepEqual(goLimitWorkspace({ id: "ws_5", usageURL: "javascript:alert(1)" }), { name: "ws_5", url: undefined })
+  assert.deepEqual(goLimitWorkspace({ id: "ws_6", usageURL: "not a url" }), { name: "ws_6", url: undefined })
+  assert.deepEqual(goLimitWorkspace({ id: "ws_7", usageURL: 42 }), { name: "ws_7", url: undefined })
+})
+
+test("returns no workspace for missing or malformed data", () => {
+  for (const payload of [
+    undefined,
+    null,
+    [],
+    "workspace",
+    {},
+    { name: "   " },
+    { id: "   " },
+    { name: 42, id: 7 },
+  ]) assert.equal(goLimitWorkspace(payload), undefined)
+})
+
+test("recognizes only OpenCode Go subscription models", () => {
+  assert.equal(isGoSubscriptionModel({ providerID: "opencode-go", id: "model" }), true)
+  assert.equal(isGoSubscriptionModel({ providerID: "opencode-go", canonical: "opencode" }), true)
+  assert.equal(isGoSubscriptionModel({ providerID: "alias", canonical: "opencode-go" }), true)
+  assert.equal(isGoSubscriptionModel(
+    { providerID: "alias", id: "model" },
+    { providerID: "alias", modelID: "model", canonical: "opencode-go" },
+  ), true)
+  assert.equal(isGoSubscriptionModel({ providerID: "opencode", id: "model" }), false)
+  assert.equal(isGoSubscriptionModel({ providerID: "anthropic", id: "claude" }), false)
+  assert.equal(isGoSubscriptionModel({ providerID: "openrouter", canonical: "anthropic" }), false)
+  assert.equal(isGoSubscriptionModel(undefined), false)
+  assert.equal(isGoSubscriptionModel(null), false)
+  assert.equal(isGoSubscriptionModel({}), false)
+  assert.equal(isGoSubscriptionModel("opencode-go"), false)
 })
 
 test("returns no rows when any meter is malformed", () => {
