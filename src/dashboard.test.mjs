@@ -12,6 +12,7 @@ import { createSignal } from "solid-js"
 
 const location = { directory: "/tmp/project", workspaceID: "ws1" }
 const modelRef = { providerID: "anthropic", id: "claude-sonnet-4-5" }
+const goModelRef = { providerID: "opencode-go", id: "glm-5" }
 const models = [{
   providerID: "anthropic",
   modelID: "claude-sonnet-4-5",
@@ -66,6 +67,7 @@ const healthySession = {
   tokens: { input: 100, output: 20, reasoning: 5, cache: { read: 1_000_000, write: 0 } },
   permissions: [],
 }
+const goSession = { ...healthySession, model: goModelRef }
 const assistantMessage = {
   type: "assistant",
   info: {
@@ -89,6 +91,7 @@ const renderDashboard = async (session, messages, t, subagents = [], updateCheck
       context: makeContext(session, messages, subagents, options.skills ?? [], options),
       updateCheck,
       openReleases,
+      openUsageURL: options.openUsageURL ?? (() => {}),
       location,
       sessionFamily: () => subagents.map(({ session: child }) => child.id),
       executingSessionIDs: options.executingSessionIDs ?? (() => new Set()),
@@ -220,8 +223,9 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.doesNotMatch(frame, /Update available/)
     assert.match(frame, /Session Overview/)
     assert.match(frame, /Session usage/)
-    assert.match(frame.split("\n")[0], /Session Overview/)
-    assert.match(frame.split("\n")[1], /Session usage/)
+    assert.match(frame.split("\n")[0], /▸ OpenCode Abo/)
+    assert.match(frame.split("\n")[1], /Session Overview/)
+    assert.match(frame.split("\n")[2], /Session usage/)
     assert.match(frame, /\$1\.2345/)
     // Without subagents there is no cost row — the value appears only in the heading.
     assert.doesNotMatch(frame, /Mainagent:/)
@@ -242,7 +246,7 @@ test("renders the session usage, totals, and cache sections", async (t) => {
 
 test("renders the OpenCode Abo block above the session usage when Go is available", async (t) => {
   const now = Date.now()
-  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+  const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     goLimits: {
       go: {
         // Half of the five-hour window and half of a week are gone, so both
@@ -351,15 +355,17 @@ test("recolors the Go meter when the theme changes", async (t) => {
   }
 })
 
-test("hides the OpenCode Abo block without a Go subscription", async (t) => {
+test("shows a collapsed OpenCode Abo heading without a Go subscription", async (t) => {
   const setup = await renderDashboard(healthySession, [assistantMessage], t)
   if (!setup) return
   try {
     const frame = setup.captureCharFrame()
     assert.match(frame, /Session usage/)
-    assert.doesNotMatch(frame, /OpenCode Abo/)
+    assert.match(frame, /▸ OpenCode Abo/)
+    assert.ok(frame.indexOf("OpenCode Abo") < frame.indexOf("Session Overview"))
     assert.doesNotMatch(frame, /■ <75%/)
     assert.doesNotMatch(frame, /^5h /m)
+    assert.doesNotMatch(frame, /Workspace:/)
   } finally {
     await setup.dispose()
   }
@@ -372,7 +378,7 @@ test("falls back to the legacy Go limits client when the newer alias lacks limit
     monthly: { percent: 95, limited: false, resetsAt: 3 },
   }
   const limits = async ({ location: target }) => ({ location: target, data: { go } })
-  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+  const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     client: { experimental: { usage: {} }, usage: { limits } },
   })
   if (!setup) return
@@ -390,7 +396,7 @@ test("falls back to the legacy Go limits client when the newer alias lacks limit
   }
 })
 
-test("hides the Go block when neither client path exposes limits", async (t) => {
+test("keeps the collapsed Go heading when neither client path exposes limits", async (t) => {
   const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     client: { experimental: { usage: {} }, usage: {} },
   })
@@ -398,15 +404,17 @@ test("hides the Go block when neither client path exposes limits", async (t) => 
   try {
     const frame = setup.captureCharFrame()
     assert.match(frame, /Session usage/)
-    assert.doesNotMatch(frame, /OpenCode Abo/)
+    assert.match(frame, /▸ OpenCode Abo/)
+    assert.doesNotMatch(frame, /^5h /m)
+    assert.doesNotMatch(frame, /■ <75%/)
   } finally {
     await setup.dispose()
   }
 })
 
-test("clears the OpenCode Abo block when the session moves to another location", async (t) => {
-  const [session, setSession] = createSignal(healthySession)
-  const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+test("clears the OpenCode Abo values when the session moves to another location", async (t) => {
+  const [session, setSession] = createSignal(goSession)
+  const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
     sessionSignal: session,
     // The new location never responds: the old values still must not remain visible.
     limits: async ({ location: target }) => target.directory === location.directory
@@ -425,23 +433,171 @@ test("clears the OpenCode Abo block when the session moves to another location",
     await Promise.resolve()
     await setup.renderOnce()
     await setup.flush()
-    assert.match(setup.captureCharFrame(), /OpenCode Abo/)
+    assert.match(setup.captureCharFrame(), /11%/)
 
-    setSession({ ...healthySession, location: { directory: "/tmp/other", workspaceID: "ws2" } })
+    setSession({ ...goSession, location: { directory: "/tmp/other", workspaceID: "ws2" } })
     await Promise.resolve()
     await setup.renderOnce()
     await setup.flush()
     const frame = setup.captureCharFrame()
     assert.match(frame, /Session usage/)
-    assert.doesNotMatch(frame, /OpenCode Abo/)
+    assert.match(frame, /OpenCode Abo/)
+    assert.doesNotMatch(frame, /11%/)
     assert.doesNotMatch(frame, /■ <75%/)
+    assert.doesNotMatch(frame, /^5h /m)
   } finally {
     await setup.dispose()
   }
 })
 
 test("collapses and reopens the OpenCode Abo block from its heading", async (t) => {
+  const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: {
+      go: {
+        rolling: { percent: 11, limited: false, resetsAt: 1 },
+        weekly: { percent: 4, limited: false, resetsAt: 2 },
+        monthly: { percent: 2, limited: false, resetsAt: 3 },
+      },
+      workspace: { id: "ws_1", name: "Team Workspace", usageURL: "https://opencode.ai/workspaces/ws_1/usage" },
+    },
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const expanded = setup.captureCharFrame()
+    assert.match(expanded, /OpenCode Abo/)
+    assert.match(expanded, /Workspace:/)
+    assert.match(expanded, /^5h /m)
+    assert.match(expanded, /■ <75%/)
+
+    const headingY = expanded.split("\n").findIndex((line) => line.includes("OpenCode Abo"))
+    assert.notEqual(headingY, -1)
+    await setup.mockMouse.click(3, headingY)
+    await setup.renderOnce()
+    await setup.flush()
+    const collapsed = setup.captureCharFrame()
+    assert.match(collapsed, /OpenCode Abo/)
+    assert.doesNotMatch(collapsed, /Workspace:/)
+    assert.doesNotMatch(collapsed, /^5h /m)
+    assert.doesNotMatch(collapsed, /■ <75%/)
+
+    await setup.mockMouse.click(3, headingY)
+    await setup.renderOnce()
+    await setup.flush()
+    const reopened = setup.captureCharFrame()
+    assert.match(reopened, /Workspace:/)
+    assert.match(reopened, /^5h /m)
+    assert.match(reopened, /■ <75%/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("shows the workspace link first and opens it without toggling the Abo block", async (t) => {
+  const opened = []
+  const usageURL = "https://opencode.ai/workspaces/ws_team/usage"
+  const setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: {
+      go: {
+        rolling: { percent: 11, limited: false, resetsAt: 1 },
+        weekly: { percent: 4, limited: false, resetsAt: 2 },
+        monthly: { percent: 2, limited: false, resetsAt: 3 },
+      },
+      workspace: { id: "ws_team", name: "Team Workspace", usageURL },
+    },
+    openUsageURL: (url) => opened.push(url),
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const frame = setup.captureCharFrame()
+    const lines = frame.split("\n")
+    const headingY = lines.findIndex((line) => line.includes("OpenCode Abo"))
+    const workspaceY = lines.findIndex((line) => line.includes("Workspace:"))
+    assert.equal(workspaceY, headingY + 1)
+    assert.match(lines[workspaceY], /^Workspace: +Team Workspace\s*$/)
+    assert.ok(lines[workspaceY].trimEnd().endsWith("Team Workspace"))
+    const nameSpan = setup.captureSpans().lines[workspaceY].spans
+      .find((span) => span.text.includes("Team Workspace"))
+    assert.ok(nameSpan)
+    assert.ok(nameSpan.attributes & TextAttributes.UNDERLINE)
+
+    const nameX = lines[workspaceY].indexOf("Team Workspace")
+    await setup.mockMouse.click(nameX + 1, workspaceY)
+    await setup.renderOnce()
+    await setup.flush()
+    assert.deepEqual(opened, [usageURL])
+    const after = setup.captureCharFrame()
+    assert.match(after, /▾ OpenCode Abo/)
+    assert.match(after, /Workspace:/)
+    assert.match(after, /^5h /m)
+    assert.match(after, /■ <75%/)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("falls back to the workspace id and leaves unusable URLs unlinked", async (t) => {
+  const go = {
+    rolling: { percent: 11, limited: false, resetsAt: 1 },
+    weekly: { percent: 4, limited: false, resetsAt: 2 },
+    monthly: { percent: 2, limited: false, resetsAt: 3 },
+  }
+  const opened = []
+  const usageURL = "https://opencode.ai/workspaces/ws_id/usage"
+  let setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: { go, workspace: { id: "ws_id", usageURL } },
+    openUsageURL: (url) => opened.push(url),
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const lines = setup.captureCharFrame().split("\n")
+    const workspaceY = lines.findIndex((line) => line.includes("Workspace:"))
+    assert.notEqual(workspaceY, -1)
+    assert.match(lines[workspaceY], /^Workspace: +ws_id\s*$/)
+    const nameSpan = setup.captureSpans().lines[workspaceY].spans.find((span) => span.text.includes("ws_id"))
+    assert.ok(nameSpan)
+    assert.ok(nameSpan.attributes & TextAttributes.UNDERLINE)
+    await setup.mockMouse.click(lines[workspaceY].indexOf("ws_id"), workspaceY)
+    assert.deepEqual(opened, [usageURL])
+  } finally {
+    await setup.dispose()
+  }
+
+  setup = await renderDashboard(goSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    goLimits: { go, workspace: { id: "ws_nolink", name: "No Link", usageURL: "ftp://opencode.ai/usage" } },
+    openUsageURL: (url) => opened.push(url),
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const lines = setup.captureCharFrame().split("\n")
+    const workspaceY = lines.findIndex((line) => line.includes("Workspace:"))
+    assert.notEqual(workspaceY, -1)
+    assert.match(lines[workspaceY], /^Workspace: +No Link\s*$/)
+    const nameSpan = setup.captureSpans().lines[workspaceY].spans.find((span) => span.text.includes("No Link"))
+    assert.ok(nameSpan)
+    assert.equal(nameSpan.attributes & TextAttributes.UNDERLINE, 0)
+    await setup.mockMouse.click(lines[workspaceY].indexOf("No Link"), workspaceY)
+    assert.deepEqual(opened, [usageURL])
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("expands and collapses the Abo block from the selected model and resets on model changes", async (t) => {
+  const [session, setSession] = createSignal(healthySession)
   const setup = await renderDashboard(healthySession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    sessionSignal: session,
     goLimits: {
       go: {
         rolling: { percent: 11, limited: false, resetsAt: 1 },
@@ -455,27 +611,81 @@ test("collapses and reopens the OpenCode Abo block from its heading", async (t) 
     await Promise.resolve()
     await setup.renderOnce()
     await setup.flush()
-    const expanded = setup.captureCharFrame()
-    assert.match(expanded, /OpenCode Abo/)
-    assert.match(expanded, /^5h /m)
-    assert.match(expanded, /■ <75%/)
+    let frame = setup.captureCharFrame()
+    assert.match(frame, /▸ OpenCode Abo/)
+    assert.doesNotMatch(frame, /^5h /m)
 
-    const headingY = expanded.split("\n").findIndex((line) => line.includes("OpenCode Abo"))
-    assert.notEqual(headingY, -1)
+    // A manual toggle opens the block for a non-Go model.
+    let headingY = frame.split("\n").findIndex((line) => line.includes("OpenCode Abo"))
     await setup.mockMouse.click(3, headingY)
     await setup.renderOnce()
     await setup.flush()
-    const collapsed = setup.captureCharFrame()
-    assert.match(collapsed, /OpenCode Abo/)
-    assert.doesNotMatch(collapsed, /^5h /m)
-    assert.doesNotMatch(collapsed, /■ <75%/)
+    frame = setup.captureCharFrame()
+    assert.match(frame, /▾ OpenCode Abo/)
+    assert.match(frame, /^5h /m)
 
+    // Switching to another non-Go model restores the automatic collapsed state.
+    setSession({ ...healthySession, model: { providerID: "openai", id: "gpt-5" } })
+    await setup.renderOnce()
+    await setup.flush()
+    frame = setup.captureCharFrame()
+    assert.match(frame, /▸ OpenCode Abo/)
+    assert.doesNotMatch(frame, /^5h /m)
+
+    // Selecting a Go model expands the block automatically.
+    setSession({ ...healthySession, model: goModelRef })
+    await setup.renderOnce()
+    await setup.flush()
+    frame = setup.captureCharFrame()
+    assert.match(frame, /▾ OpenCode Abo/)
+    assert.match(frame, /^5h /m)
+
+    // A manual collapse lasts until another Go model is selected.
+    headingY = frame.split("\n").findIndex((line) => line.includes("OpenCode Abo"))
     await setup.mockMouse.click(3, headingY)
     await setup.renderOnce()
     await setup.flush()
-    const reopened = setup.captureCharFrame()
-    assert.match(reopened, /^5h /m)
-    assert.match(reopened, /■ <75%/)
+    frame = setup.captureCharFrame()
+    assert.match(frame, /▸ OpenCode Abo/)
+    assert.doesNotMatch(frame, /^5h /m)
+
+    setSession({ ...healthySession, model: { providerID: "opencode-go", id: "kimi-k2" } })
+    await setup.renderOnce()
+    await setup.flush()
+    frame = setup.captureCharFrame()
+    assert.match(frame, /▾ OpenCode Abo/)
+    assert.match(frame, /^5h /m)
+  } finally {
+    await setup.dispose()
+  }
+})
+
+test("expands the Abo block for a model whose canonical provider is opencode-go", async (t) => {
+  const aliasSession = { ...healthySession, model: { providerID: "host-alias", id: "glm-5" } }
+  const setup = await renderDashboard(aliasSession, [assistantMessage], t, [], Promise.resolve(null), () => {}, {
+    models: [{
+      providerID: "host-alias",
+      modelID: "glm-5",
+      name: "Go Alias",
+      canonical: "opencode-go",
+      limit: { context: 200_000 },
+    }],
+    goLimits: {
+      go: {
+        rolling: { percent: 11, limited: false, resetsAt: 1 },
+        weekly: { percent: 4, limited: false, resetsAt: 2 },
+        monthly: { percent: 2, limited: false, resetsAt: 3 },
+      },
+    },
+  })
+  if (!setup) return
+  try {
+    await Promise.resolve()
+    await setup.renderOnce()
+    await setup.flush()
+    const frame = setup.captureCharFrame()
+    assert.match(frame, /▾ OpenCode Abo/)
+    assert.match(frame, /^5h /m)
   } finally {
     await setup.dispose()
   }
@@ -526,7 +736,8 @@ test("renders without waiting for the update check and shows the notice when it 
     assert.match(frame, /↑ Update available +1\.0\.0 → 1\.0\.1/)
     assert.match(frame, /Session Overview/)
     assert.equal(frame.split("\n")[1].trim(), "")
-    assert.match(frame.split("\n")[2], /Session Overview/)
+    assert.match(frame.split("\n")[2], /▸ OpenCode Abo/)
+    assert.match(frame.split("\n")[3], /Session Overview/)
     assert.ok(frame.indexOf("↑ Update available") < frame.indexOf("Session usage"))
     const noticeLine = frame.split("\n")[0]
     assert.ok(noticeLine.trimEnd().endsWith("1.0.1"))

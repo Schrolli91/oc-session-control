@@ -1,5 +1,6 @@
 import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal, For } from "solid-js"
+import stringWidth from "string-width"
 import { formatLoadedSkillNames } from "./skills.mjs"
 import { truncateAgentTitle } from "./agents.mjs"
 import { contextFillColor } from "./theme.mjs"
@@ -156,6 +157,33 @@ export function LimitMeterRow(props) {
       </box>
       <text fg={colors().text.muted} flexShrink={0}> </text>
       <text fg={colors().text.muted} flexShrink={0} wrapMode="none">{props.text.padStart(props.textWidth)}</text>
+    </box>
+  )
+}
+
+const workspaceLabel = "Workspace:"
+const workspaceLabelWidth = stringWidth(workspaceLabel)
+
+export function WorkspaceRow(props) {
+  const colors = () => props.colors()
+  const [nameWidth, setNameWidth] = createSignal(0)
+  const hasURL = () => typeof props.url === "string" && props.url.length > 0
+  const openClick = clickOnRelease(() => props.openUsageURL?.(props.url), true)
+  return (
+    <box
+      width="100%"
+      flexDirection="row"
+      justifyContent="space-between"
+      onSizeChange={function () { setNameWidth(this.width) }}
+    >
+      <text fg={colors().text.muted} flexShrink={0} wrapMode="none">{workspaceLabel}</text>
+      <text
+        fg={colors().text.muted}
+        wrapMode="none"
+        flexShrink={1}
+        attributes={hasURL() ? TextAttributes.UNDERLINE : TextAttributes.NONE}
+        {...(hasURL() ? openClick : {})}
+      >{truncateAgentTitle(props.name, nameWidth() - workspaceLabelWidth - 1)}</text>
     </box>
   )
 }

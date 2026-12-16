@@ -127,3 +127,32 @@ export function goLimitRows(go, now = Date.now()) {
   }
   return rows
 }
+
+function validUsageURL(value) {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") return trimmed
+  } catch {}
+  return undefined
+}
+
+// The workspace line has a display name (falling back to the workspace id) and
+// an optional usage page. Non-http(s) or unparseable URLs stay unlinked.
+export function goLimitWorkspace(workspace) {
+  if (!workspace || typeof workspace !== "object" || Array.isArray(workspace)) return undefined
+  const trimmedName = typeof workspace.name === "string" ? workspace.name.trim() : ""
+  const trimmedID = typeof workspace.id === "string" ? workspace.id.trim() : ""
+  const name = trimmedName || trimmedID
+  if (!name) return undefined
+  return { name, url: validUsageURL(workspace.usageURL) }
+}
+
+// OpenCode Go subscription models are the `opencode-go` provider. A host alias
+// can expose the canonical provider id on the model ref or model info instead.
+export function isGoSubscriptionModel(modelRef, modelInfo) {
+  return [modelRef, modelInfo].some((entry) =>
+    entry?.providerID === "opencode-go" || entry?.canonical === "opencode-go",
+  )
+}
