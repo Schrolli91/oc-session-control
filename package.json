@@ -1,6 +1,6 @@
 {
   "name": "oc-session-control",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "OpenCode TUI plugin for session costs and context usage",
   "license": "MIT",
   "repository": {
