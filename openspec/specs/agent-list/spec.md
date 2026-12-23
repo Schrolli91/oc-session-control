@@ -117,6 +117,26 @@ The dashboard MUST show a status icon for the main session and each subagent, pr
 - **WHEN** subagents are already finished or idle when the dashboard first observes them
 - **THEN** they appear below subagents with a known finish time, in family order
 
+#### Scenario: Fresh session without pending input
+- **WHEN** a fresh session has no pending permission or question and has not started an execution
+- **THEN** its status icon is the gray idle dot, not a question mark
+
+#### Scenario: Host reports missing pending-input data
+- **WHEN** the host's permission or question list for a session is missing, undefined, or empty
+- **THEN** the dashboard treats pending input as absent and shows active-execution, result, or idle status instead of a question mark
+
+#### Scenario: Pending input is actually present
+- **WHEN** the host reports an open permission request or an unanswered question form for a session
+- **THEN** that session shows the yellow question mark until the host reports it settled
+
+#### Scenario: Stale pending-input data is not reused
+- **WHEN** a session previously had pending input and the host now reports none
+- **THEN** the dashboard stops showing the question mark even if the host returns no fresh empty list value
+
+#### Scenario: Status icon on OpenCode 2.6.x
+- **WHEN** the plugin runs in the OpenCode 2.6.x TUI and an agent is running, finished, failed, or idle
+- **THEN** the corresponding spinner, check, cross, or dot glyph is displayed instead of a question mark
+
 ### Requirement: Keep subagent rows stable during unrelated session updates
 The sidebar MUST keep each subagent row visible without flicker when updates to another session leave that subagent’s displayed values unchanged.
 

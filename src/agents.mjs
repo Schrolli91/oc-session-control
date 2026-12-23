@@ -91,6 +91,11 @@ export function locationKey(value) {
   return JSON.stringify([value.directory, value.workspaceID])
 }
 
+export function hasPendingInput(permissionList, formList) {
+  return (Array.isArray(permissionList) && permissionList.length > 0) ||
+    (Array.isArray(formList) && formList.length > 0)
+}
+
 export function getAgentStatus(status, waitingForInput, isExecuting = false, result) {
   if (waitingForInput) return "question"
   if (isExecuting || status === "running" || status?.type === "busy" || status?.type === "retry") {

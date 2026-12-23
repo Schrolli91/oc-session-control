@@ -8,6 +8,7 @@ import {
   getAgentStatus,
   getSessionLocation,
   getThemeColors,
+  hasPendingInput,
   sortSubagentSessionIDs,
   sortSubagentsByActivity,
   truncateAgentTitle,
@@ -184,6 +185,16 @@ test("ignores session events when session-family data is missing or invalid", ()
   for (const familyIDs of [undefined, null, {}, "main"]) {
     assert.deepEqual(familyEventSessionIDs(familyIDs, event), [])
   }
+})
+
+test("treats only non-empty permission or form arrays as pending input", () => {
+  assert.equal(hasPendingInput([], []), false)
+  assert.equal(hasPendingInput(undefined, undefined), false)
+  assert.equal(hasPendingInput(null, null), false)
+  assert.equal(hasPendingInput({ length: 1 }, "pending"), false)
+  assert.equal(hasPendingInput([{}], undefined), true)
+  assert.equal(hasPendingInput(undefined, [{}]), true)
+  assert.equal(hasPendingInput([], [{}]), true)
 })
 
 test("maps session execution and pending questions to semantic status keys", () => {

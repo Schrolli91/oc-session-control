@@ -20,7 +20,7 @@ import {
   skillsForDisplay,
   sortSkillsByLoadOrder,
 } from "./skills.mjs"
-import { getSessionLocation, locationKey, truncateAgentTitle } from "./agents.mjs"
+import { getSessionLocation, hasPendingInput, locationKey, truncateAgentTitle } from "./agents.mjs"
 import { getThemeColors } from "./theme.mjs"
 import { buildDashboardRows, buildDashboardViewModel, sessionIDsForFamily } from "./view-model.mjs"
 import { aggregateCosts, buildSessionCostRows, formatTotal } from "./costs.mjs"
@@ -111,9 +111,10 @@ export function Dashboard(props) {
     getMessages: (id) => context.data.session.message.list(id),
     getModels: modelsForSession,
     getStatus: (id) => context.data.session.status(id),
-    hasPendingQuestion: (id) =>
-      (context.data.session.permission.list(id) ?? []).length > 0 ||
-      (context.data.session.form.list(id, sessionLocation(id)) ?? []).length > 0,
+    hasPendingQuestion: (id) => hasPendingInput(
+      context.data.session.permission.list(id),
+      context.data.session.form.list(id, sessionLocation(id)),
+    ),
     isExecuting: (id) => executingSessionIDs().has(id),
     getExecutionResult: (id) => executionResults().get(id),
     skillCatalog: registeredSkills(),

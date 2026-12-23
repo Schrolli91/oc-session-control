@@ -22,14 +22,14 @@ export function createSessionTracker(context, location) {
     if (value !== undefined && value !== null) values.set(key, value)
     return value ?? values.get(key)
   }
-  const retainedAPI = (api, methods, cache, getScope) => new Proxy(api, {
+  const retainedAPI = (api, methods, cache, getScope, namespace) => new Proxy(api, {
     get(target, property) {
       const value = Reflect.get(target, property, target)
       if (typeof property !== "string" || typeof value !== "function" || !methods.has(property)) return value
       return (...args) => retain(
         cache,
         getScope(args),
-        `${String(property)}:${JSON.stringify(args.slice(1))}`,
+        `${namespace}.${String(property)}:${JSON.stringify(args.slice(1))}`,
         () => Reflect.apply(value, target, args),
       )
     },
@@ -39,8 +39,13 @@ export function createSessionTracker(context, location) {
   const collectionReaders = new Set(["list"])
   const wrappedSession = new Proxy(context.data.session, {
     get(target, property) {
-      if (property === "message" || property === "permission" || property === "form") {
-        return retainedAPI(target[property], collectionReaders, sessionSnapshots, ([id]) => id)
+      if (property === "message") {
+        return retainedAPI(target[property], collectionReaders, sessionSnapshots, ([id]) => id, "session.message")
+      }
+      if (property === "permission" || property === "form") {
+        // OpenCode 2.6 omits empty pending lists (undefined), so retaining an
+        // earlier non-empty value would keep a settled prompt visible.
+        return target[property]
       }
       const value = Reflect.get(target, property, target)
       if (typeof property !== "string" || typeof value !== "function" || !sessionReaders.has(property)) return value
@@ -55,7 +60,13 @@ export function createSessionTracker(context, location) {
   const wrappedLocation = new Proxy(context.data.location, {
     get(target, property) {
       if (typeof property === "string" && ["agent", "skill", "model", "provider"].includes(property)) {
-        return retainedAPI(target[property], collectionReaders, locationSnapshots, ([targetLocation]) => locationKey(targetLocation))
+        return retainedAPI(
+          target[property],
+          collectionReaders,
+          locationSnapshots,
+          ([targetLocation]) => locationKey(targetLocation),
+          `location.${property}`,
+        )
       }
       return Reflect.get(target, property, target)
     },

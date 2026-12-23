@@ -81,6 +81,14 @@ The dashboard MUST render a usable sidebar when optional or malformed host data 
 - **WHEN** a session disappears from the family while dashboard data is refreshing
 - **THEN** the sidebar remains mounted and renders the remaining sessions without an exception
 
+#### Scenario: Permission or question list is unavailable
+- **WHEN** the host returns no permission or question list for a session, or the list is undefined
+- **THEN** the dashboard treats the session as having no pending input and does not throw or show a question mark
+
+#### Scenario: Stale cached host data after the host clears it
+- **WHEN** a previously non-empty host value (such as a pending permission, question form, or other cached session field) becomes empty or unavailable on the host
+- **THEN** the dashboard reflects the cleared state instead of serving the old cached value
+
 ### Requirement: Stop pending session refresh work after disposal
 Disposal MUST prevent pending refresh work from starting additional host sync, invalidation, or form operations. Operations already started may finish, and their promises MUST settle without unhandled rejections.
 
