@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createSignal } from "solid-js/dist/solid.js"
 import ts from "typescript"
+import { buildDashboardRows } from "./view-model.mjs"
 import {
   cacheAgentVisible,
   cacheTtlTimerEligible,
@@ -501,6 +502,66 @@ test("compaction still refreshes history when the overlapping execution refresh 
 
   assert.equal(calls.get("message.invalidate"), 1)
   assert.equal(calls.get("message.sync"), 1)
+  tracker.dispose()
+})
+
+test("keeps a session with messages out of pending-input status when OpenCode 2.6 omits empty permission and form lists", () => {
+  const { context } = makeContext()
+  context.data.session.get = () => ({ id: "session-1", location: context.location, title: "session" })
+  context.data.session.cost = () => 0
+  context.data.session.status = () => "idle"
+  context.data.session.message.list = () => [{ id: "msg_1" }]
+  context.data.session.permission.list = () => undefined
+  context.data.session.form.list = () => undefined
+  const tracker = createSessionTracker(context, context.location)
+  const data = tracker.dashboardContext.data
+
+  const rows = buildDashboardRows({
+    sessionIDs: ["session-1"],
+    getSession: (id) => data.session.get(id),
+    getCost: (id) => data.session.cost(id),
+    getMessages: (id) => data.session.message.list(id),
+    getModels: () => [],
+    getStatus: (id) => data.session.status(id),
+    hasPendingQuestion: (id) =>
+      (data.session.permission.list(id) ?? []).length > 0 ||
+      (data.session.form.list(id, context.location) ?? []).length > 0,
+    isExecuting: () => false,
+    getExecutionResult: () => undefined,
+  })
+
+  assert.equal(rows[0].status, "idle")
+  tracker.dispose()
+})
+
+test("stops exposing stale pending permission and form lists once the host clears them", () => {
+  const { context } = makeContext()
+  context.data.session.permission.list = () => [{ id: "per_1" }]
+  context.data.session.form.list = () => [{ id: "form_1" }]
+  const tracker = createSessionTracker(context, context.location)
+  const data = tracker.dashboardContext.data
+
+  assert.equal((data.session.permission.list("session-1") ?? []).length, 1)
+  assert.equal((data.session.form.list("session-1", context.location) ?? []).length, 1)
+  context.data.session.permission.list = () => undefined
+  context.data.session.form.list = () => undefined
+  assert.equal(data.session.permission.list("session-1"), undefined)
+  assert.equal(data.session.form.list("session-1", context.location), undefined)
+  tracker.dispose()
+})
+
+test("keeps retained location collection caches separate by collection", () => {
+  const { context } = makeContext()
+  const models = [{ providerID: "p", modelID: "m" }]
+  context.data.location.model.list = () => models
+  context.data.location.provider.list = () => undefined
+  context.data.location.skill.list = () => undefined
+  const tracker = createSessionTracker(context, context.location)
+  const data = tracker.dashboardContext.data
+
+  assert.deepEqual(data.location.model.list(context.location), models)
+  assert.equal(data.location.provider.list(context.location), undefined)
+  assert.equal(data.location.skill.list(context.location), undefined)
   tracker.dispose()
 })
 

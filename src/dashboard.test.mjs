@@ -35,8 +35,8 @@ const makeContext = (session, messages, subagents = [], skills = [], actions = {
         get: (id) => (id === "main" && actions.sessionSignal ? actions.sessionSignal() : sessions.get(id)),
         sync: actions.sessionSync ?? (async () => {}),
         status: () => "idle",
-        permission: { list: () => [] },
-        form: { list: () => [] },
+        permission: { list: actions.permissionList ?? (() => []) },
+        form: { list: actions.formList ?? (() => []) },
         message: { list: (id) => messagesBySession.get(id) ?? [] },
       },
       location: {
@@ -240,6 +240,109 @@ test("renders the session usage, totals, and cache sections", async (t) => {
     assert.match(frame, /Context: 250\.1%\s+500\.1k \/ 200K tok/)
   } finally {
     await setup.dispose()
+  }
+})
+
+test("renders status icons for every semantic status without stale pending input", async (t) => {
+  const cases = [
+    {
+      name: "fresh idle",
+      messages: [],
+      options: { permissionList: () => undefined, formList: () => undefined },
+      glyph: "●",
+      color: [139, 148, 158],
+    },
+    {
+      name: "malformed idle",
+      options: { permissionList: () => ({ length: 1 }), formList: () => undefined },
+      glyph: "●",
+      color: [139, 148, 158],
+    },
+    {
+      name: "working",
+      options: {
+        permissionList: () => undefined,
+        formList: () => undefined,
+        executingSessionIDs: () => new Set(["main"]),
+      },
+      glyph: /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/u,
+      color: [88, 166, 255],
+    },
+    {
+      name: "complete",
+      options: {
+        permissionList: () => undefined,
+        formList: () => undefined,
+        executionResults: () => new Map([["main", "success"]]),
+      },
+      glyph: "✓",
+      color: [63, 185, 80],
+    },
+    {
+      name: "error",
+      options: {
+        permissionList: () => undefined,
+        formList: () => undefined,
+        executionResults: () => new Map([["main", "error"]]),
+      },
+      glyph: "×",
+      color: [248, 81, 73],
+    },
+    {
+      name: "aborted",
+      options: {
+        permissionList: () => undefined,
+        formList: () => undefined,
+        executionResults: () => new Map([["main", "aborted"]]),
+      },
+      glyph: "●",
+      color: [210, 153, 34],
+    },
+    {
+      name: "pending permission",
+      options: { permissionList: () => [{ id: "per_1" }], formList: () => undefined },
+      glyph: "?",
+      color: [210, 153, 34],
+    },
+    {
+      name: "pending form",
+      options: { permissionList: () => undefined, formList: () => [{ id: "form_1" }] },
+      glyph: "?",
+      color: [210, 153, 34],
+    },
+  ]
+
+  for (const entry of cases) {
+    const setup = await renderDashboard(
+      healthySession,
+      entry.messages ?? [assistantMessage],
+      t,
+      [],
+      Promise.resolve(null),
+      () => {},
+      entry.options,
+    )
+    if (!setup) return
+    try {
+      const lines = setup.captureCharFrame().split("\n")
+      const rowY = lines.findIndex((line) => line.includes("main") && line.includes("$1.2345"))
+      assert.notEqual(rowY, -1, `${entry.name}: main row exists`)
+      const rowLine = lines[rowY]
+      if (entry.glyph instanceof RegExp) {
+        assert.match(rowLine[0], entry.glyph, entry.name)
+      } else {
+        assert.equal(rowLine[0], entry.glyph, entry.name)
+      }
+      assert.equal(rowLine.slice(1, 6), " main", `${entry.name}: main label follows icon`)
+      const iconSpan = setup.captureSpans().lines[rowY].spans
+        .find((span) => entry.glyph instanceof RegExp
+          ? entry.glyph.test(span.text.trim())
+          : span.text.trim() === entry.glyph)
+      assert.ok(iconSpan, `${entry.name}: status icon span exists`)
+      assert.deepEqual(iconSpan.fg.toInts().slice(0, 3), entry.color, `${entry.name}: icon color`)
+    } finally {
+      await setup.dispose()
+    }
   }
 })
 

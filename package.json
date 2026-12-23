@@ -35,7 +35,7 @@
     "provenance": true
   },
   "dependencies": {
-    "@opencode/plugin": "2.5.1",
+    "@opencode/plugin": "2.6.7",
     "open": "11.0.4",
     "string-width": "9.0.0"
   },
@@ -58,10 +58,10 @@
   "devDependencies": {
     "@babel/core": "7.29.7",
     "@babel/preset-typescript": "7.27.1",
-    "@opentui/core": "0.9.17",
-    "@opentui/solid": "0.9.17",
+    "@opentui/core": "0.9.18",
+    "@opentui/solid": "0.9.18",
     "babel-plugin-module-resolver": "5.0.3",
-    "babel-preset-solid": "1.9.16",
+    "babel-preset-solid": "1.9.19",
     "solid-js": "1.9.20",
     "typescript": "5.8.3"
   }
