@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.2](https://github.com/Schrolli91/oc-session-control/compare/v0.9.1...v0.9.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **dashboard:** align OpenCode 2.6 deps and fix agent status ([#88](https://github.com/Schrolli91/oc-session-control/issues/88)) ([942633b](https://github.com/Schrolli91/oc-session-control/commit/942633bdbc56c14aefe68296c9b78a1c70777bd1))
+
+
+### Miscellaneous
+
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.3 ([#86](https://github.com/Schrolli91/oc-session-control/issues/86)) ([cd2af85](https://github.com/Schrolli91/oc-session-control/commit/cd2af85bb4623ec8c15bfe35d810c0ae1fd354cf))
+
 ## [0.9.1](https://github.com/Schrolli91/oc-session-control/compare/v0.9.0...v0.9.1) (2026-12-16)
 
 
